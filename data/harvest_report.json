@@ -1,10 +1,78 @@
 {
-  "started": "2026-12-13T02:35:32.375136+00:00",
+  "started": "2026-12-13T05:22:47.770517+00:00",
   "sources": {
+    "ptw": {
+      "count": 4414,
+      "seconds": 9.4
+    },
+    "platt_messages": {
+      "count": 577,
+      "seconds": 0.9
+    },
+    "secret_church_podcast": {
+      "count": 198,
+      "seconds": 1.3
+    },
+    "twr360": {
+      "count": 43,
+      "seconds": 26.8
+    },
+    "2819_podcast": {
+      "count": 153,
+      "seconds": 0.3
+    },
+    "mclean": {
+      "count": 386,
+      "seconds": 4.8
+    },
+    "street_preachers": {
+      "count": 36,
+      "seconds": 0.1
+    },
+    "davey_sermons": {
+      "count": 175,
+      "seconds": 3.1
+    },
+    "davey_wfth": {
+      "count": 1198,
+      "seconds": 17.0
+    },
+    "davey_journey": {
+      "count": 1209,
+      "seconds": 14.9
+    },
+    "davey_archive": {
+      "count": 368,
+      "seconds": 0.1
+    },
+    "brookhills": {
+      "count": 59,
+      "seconds": 39.4
+    },
+    "brookhills_ia": {
+      "count": 371,
+      "seconds": 1.8
+    },
+    "skip_archive": {
+      "count": 4140,
+      "seconds": 219.4
+    },
+    "skip_church": {
+      "count": 0,
+      "seconds": 3.7
+    },
+    "skip_connect": {
+      "count": 1469,
+      "seconds": 1.5
+    },
     "fearless": {
       "count": 12,
-      "seconds": 1.0
+      "seconds": 0.9
+    },
+    "harvest_memphis": {
+      "count": 270,
+      "seconds": 0.3
     }
   },
-  "catalog_total": 12451
+  "catalog_total": 12452
 }
