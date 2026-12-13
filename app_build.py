@@ -1309,6 +1309,14 @@ body.bpsopen{overflow:hidden}body.bpsopen #np.on.mini{z-index:13}body.bpsopen.np
 .lib-bk{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .lib-bk button{display:flex;justify-content:space-between;align-items:baseline;gap:6px;padding:11px 12px;border:0;border-radius:14px;background:#fffdf8;color:var(--ink);text-align:left;cursor:pointer;font:inherit;min-width:0}
 .lib-bk b{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;font-size:16px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lib-bk em{font-style:normal;font-size:12px;color:#7a5c16;font-weight:600}
+.lib-bk button{flex-direction:column;align-items:stretch;justify-content:flex-start;gap:3px;padding:10px 12px 9px}
+.lib-bk .bk-r{display:flex;align-items:baseline;gap:6px;min-width:0}.lib-bk .bk-r b{flex:1;min-width:0}.bk-ok{font-style:normal;color:#7a5c16;font-weight:700;font-size:13px}
+.hb{display:block;height:4px;border-radius:2px;background:rgba(27,36,64,.08);overflow:hidden;margin-top:3px}.hb>i{display:block;height:100%;border-radius:2px;background:#c9a24a}
+.lib-hrs{margin:10px 2px 0;font-size:13px}
+.bk-tot{margin:2px 4px 12px;line-height:1.7}.bk-tot .hb{margin-top:6px;height:5px}.bk-h{color:var(--ink);font-weight:700}
+.sp-chip{position:relative;display:inline-block;border-radius:12px;background:#f6ecd6;color:#7a5c1c;font-weight:700;padding:1px 9px;cursor:pointer}.sp-chip select{position:absolute;inset:0;opacity:0;width:100%;font-size:16px;cursor:pointer}
+.tch-b summary{align-items:flex-start;gap:10px}.tch-b summary .ch-l{flex:1;min-width:0;font:400 18px "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;color:var(--ink)}.tch-b summary .ch-l .hb{max-width:160px;margin-top:6px}
+.tch-b summary .ch-n{flex:none;white-space:nowrap;padding-top:4px}.ch-ok{color:#7a5c16}
 .tp-k{display:flex;align-items:center;gap:10px;width:100%;padding:10px 4px;border:0;border-bottom:1px solid rgba(27,36,64,.08);background:none;text-align:left;color:var(--ink);cursor:pointer;font:inherit;flex-wrap:wrap}
 .tp-k b{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;font-size:16.5px;font-weight:500;flex:none}.tp-k span{flex:1;min-width:140px;font-size:13px;color:#5a6280}.tp-k i{font-style:normal;color:#5a6280}
 .tp-sc{display:flex;flex-direction:column;gap:2px;width:100%;margin:4px 0;padding:12px 16px;border:0;border-radius:18px;background:radial-gradient(circle at 86% 20%,rgba(201,162,74,.22),rgba(201,162,74,0) 45%),#1b2440;color:#fff;text-align:left;cursor:pointer;font:inherit}
@@ -1634,8 +1642,20 @@ function hrsOf(heard,av){return `<span data-hrs="${Math.round(heard)},${Math.rou
 function hrsTxt(heard,av){const sp=spNow();heard/=sp;av/=sp;const H=Math.max(1,Math.round(av/3600)).toLocaleString();return heard<30?`0 of ${H} h`:heard<3600?`${Math.round(heard/60)} min of ${H} h`:`${Math.round(heard/3600).toLocaleString()} of ${H} h`}
 /* how long something takes at the listener's speed (speed is set further down: before that, 1×) */
 function spNow(){try{return speed>0?speed:1}catch(e){return 1}}
-function atSpd(sec){const sp=spNow(),t=sec/sp;return t<3600?Math.max(1,Math.round(t/60))+' min':Math.floor(t/3600)+' h '+Math.round(t%3600/60)+' min'}
-function durTxt(sec){const sp=spNow();return atSpd(sec)+(sp!==1?' at '+spdLabel():'')}
+/* a book sheet can preview another speed while it draws (EST_SP); everything else uses your speed */
+let EST_SP=0;function spEst(){return EST_SP>0?EST_SP:spNow()}
+const spLbl=s=>(s%1?s.toFixed(2).replace(/0$/,''):s)+'×';
+function atSpd(sec){const sp=spEst(),t=sec/sp;return t<3600?Math.max(1,Math.round(t/60))+' min':Math.floor(t/3600)+' h '+Math.round(t%3600/60)+' min'}
+function durTxt(sec){const sp=spEst();return atSpd(sec)+(sp!==1?' at '+spLbl(sp):'')}
+/* how much teaching, and how much of it you have heard: a sermon's teaching is its recording without the intro and outro;
+   a finished sermon counts whole. The share heard is time heard over time in all, so speed never changes it */
+function tLen(i){const d=(+i.dur||(prog[i.id]&&prog[i.id].dur)||0)-(+i.s||0)-(+i.e||0);return d>0?d:0}
+function tHeard(i){const L=tLen(i);if(!L)return 0;if(isDone(i.id))return L;const p=prog[i.id];return Math.min(L,p&&p.heard||0)}
+function hrsAt(sec,sp){const t=sec/(sp||spEst());if(t<60)return t>0?'1 min':'0 min';if(t<3600)return Math.round(t/60)+' min';const h=Math.floor(t/3600),m=Math.round(t%3600/60);return m===60?(h+1)+' h':h+' h'+(m?' '+m+' min':'')}
+function hrsShort(sec,sp){const t=sec/(sp||spEst());return t<3600?Math.max(t>0?1:0,Math.round(t/60))+' min':(t<36000?(Math.round(t/360)/10).toString().replace(/\.0$/,''):Math.round(t/3600).toLocaleString())+' h'}
+function share(list){let a=0,h=0;list.forEach(i=>{a+=tLen(i);h+=tHeard(i)});return {all:a,heard:h,p:a?h/a:0}}
+function pctTxt(p){return p>=0.995?'✓':p>0&&p<0.01?'<1%':Math.round(p*100)+'%'}
+function barH(p){return `<i class="hb" aria-hidden="true"><i style="width:${Math.min(100,Math.max(0,p*100)).toFixed(1)}%"></i></i>`}
 
 /* ---- Go to: one panel for jumping anywhere. Tap the chapter title to browse chapters and books; the search at
    the top understands books and abbreviations ("neh 4", "1 cor 13", "jn 3:16"), names (Goliath), what happens
@@ -2644,8 +2664,9 @@ function libView(){const cnt={};Object.values(I).forEach(i=>{if(i.tr!=='devotion
  if(LT==='series')return h+`<div class="lib-ser">${bpBody()}</div></div>`;
  if(LT==='topics'){h+=`<p class="lib-lead">What Scripture teaches about a subject, across every book and teacher.</p>`+(D.topics||[]).map(t=>{const n=t.ess.length+t.more.length+(t.bks||[]).reduce((s,g)=>s+g.ids.length,0);return `<button class="lib-tp" data-topic="${t.id}">${topicIc(t.id,36)}<span><b>${esc(t.name)}${t.private?LOCK_IC:''}</b><em>${t.private?'Only on your devices':esc(t.blurb.split(/(?<=[.:])\s/)[0].replace(/[.:]$/,''))}</em></span><i>${n}</i></button>`}).join('');return h+'</div>'}
  if(LT==='books'){const n={};const w=walk(),fa=firstAt();Object.values(I).forEach(i=>{if(i.tr==='devotional'||i.nar||!i.audio)return;const st=w[fa[i.id]];if(st)n[st.b.name]=(n[st.b.name]||0)+1});
-  const grid=bs=>`<div class="lib-bk">${bs.map(b=>`<button data-lbook="${esc(b.name)}"><b>${esc(b.name)}</b><em>${n[b.name]||0}</em></button>`).join('')}</div>`;const mi=D.books.findIndex(b=>b.name==='Matthew'),ot=D.books.slice(0,mi),nt=D.books.slice(mi);
-  return h+`<div class="jv-sec">Old Testament</div>${grid(ot)}<div class="jv-sec">New Testament</div>${grid(nt)}</div>`}
+  const L={};Object.values(I).forEach(i=>{if(i.tr==='devotional'||i.nar||!i.audio)return;const st=w[fa[i.id]];if(st)(L[st.b.name]=L[st.b.name]||[]).push(i)});
+  const grid=bs=>`<div class="lib-bk">${bs.map(b=>{const s=share(L[b.name]||[]);return `<button data-lbook="${esc(b.name)}" aria-label="${esc(b.name)}: ${n[b.name]||0} teachings, ${hrsAt(s.all)}, ${pctTxt(s.p)==='✓'?'all heard':pctTxt(s.p)+' heard'}"><span class="bk-r"><b>${esc(b.name)}</b>${s.p>=0.995?'<i class="bk-ok">✓</i>':''}</span><em>${n[b.name]||0} · ${hrsShort(s.all)}</em>${barH(s.p)}</button>`}).join('')}</div>`;const mi=D.books.findIndex(b=>b.name==='Matthew'),ot=D.books.slice(0,mi),nt=D.books.slice(mi);
+  return h+`<p class="lib-lead lib-hrs">Hours at your speed (${spLbl(spNow())}), and how much you've heard.</p><div class="jv-sec">Old Testament</div>${grid(ot)}<div class="jv-sec">New Testament</div>${grid(nt)}</div>`}
  const rec=Object.entries(prog).filter(([id,p])=>I[id]&&!I[id].nar&&p&&p.at).sort((a,z)=>z[1].at-a[1].at).slice(0,6);
 
  {const nf=favList().length;if(nf)h+=`<button class="lib-t sh-row fav-row" data-favs><span class="av sh-av fav-av">${IC_HEART(true).replace(/19/g,'21')}</span><span><b>Favorites</b><em>${nf} sermon${nf===1?'':'s'} you’ve marked</em></span><i>›</i></button>`}
@@ -2730,15 +2751,20 @@ function topicPassage(t,k,y){const el=$('#bps'),sh=el.querySelector('.bps-sh');i
   box.innerHTML=h.replace(/<p><\/p>/g,'')}).catch(()=>{const box=$('#tptx');if(box)box.textContent='The passage did not load. Check your connection.'})}
 /* a book: every teaching on it from every teacher, in passage order, by chapter */
 let LB={t:'all'};
-function openLibBook(name){const b=D.books.find(x=>x.name===name);if(!b)return;const w=walk(),fa=firstAt();if(LB.b!==name){LB={b:name,t:'all'}}
+const LB_SP=[0.75,0.9,1,1.1,1.25,1.5,1.75,2];
+function openLibBook(name){const b=D.books.find(x=>x.name===name);if(!b)return;const w=walk(),fa=firstAt();if(LB.b!==name){LB={b:name,t:'all'}}LB.sp=spNow();   /* the preview speed starts at yours each time */
  const all=Object.values(I).filter(i=>i.tr!=='devotional'&&!i.nar&&i.audio&&w[fa[i.id]]&&w[fa[i.id]].b===b).map(i=>({i,r:prange(i.pass,name),ov:w[fa[i.id]].c.intro}));
  const who=['Platt','PAM','Skip','Davey','Vaughan','Fearless'].filter(k=>!HIDE.includes(k)).filter(k=>all.some(x=>x.i.who===k));
  const list=()=>{const L=all.filter(x=>LB.t==='all'||x.i.who===LB.t),R=x=>x.r||{sc:0,sv:0,ec:999,ev:999};if(!L.length)return `<p class="bps-n" style="margin:16px 4px">Nothing here yet.</p>`;
   L.sort((a,z)=>(z.ov-a.ov)||(R(a).sc-R(z).sc)||(R(a).sv-R(z).sv)||(R(a).ec-R(z).ec)||((a.i.date||'')<(z.i.date||'')?-1:1));
   const g=[];L.forEach(x=>{const k=x.ov||!x.r?'The whole book':'Chapter '+x.r.sc;const l=g[g.length-1];if(l&&l.k===k)l.l.push(x);else g.push({k,l:[x]})});
-  return g.map(x=>`<details class="tch-b"${g.length<=2||L.length<=12?' open':''}><summary>${esc(x.k)}<span>${x.l.length}</span></summary>${x.l.map(y=>tRow(y,null)).join('')}</details>`).join('')};
- openListSheet(name,`<div class="bps-t" style="margin:6px 4px 0">${esc(name)}</div><div class="bps-n" style="margin:2px 4px 12px">${all.length} teaching${all.length===1?'':'s'}${b.bl?' · '+esc(plainT(b.bl)).split('. ')[0]:''}</div>${who.length>1?`<div class="t-sort t-who" role="group" aria-label="Teacher">${[['all','All'],...who.map(k=>[k,k])].map(([v,l])=>`<button data-lbt="${v}" class="${LB.t===v?'on':''}" aria-pressed="${LB.t===v}">${esc(l)}</button>`).join('')}</div>`:''}`,list,(el,re)=>{
-  el.querySelectorAll('[data-lbt]').forEach(x=>x.onclick=()=>{LB.t=x.dataset.lbt;el.querySelectorAll('[data-lbt]').forEach(y=>{y.classList.toggle('on',y===x);y.setAttribute('aria-pressed',y===x)});re()})})}
+  const prev=EST_SP;EST_SP=LB.sp;try{   /* every length in the sheet at the preview speed */
+  return g.map(x=>{const s=share(x.l.map(y=>y.i)),pc=pctTxt(s.p);return `<details class="tch-b"${g.length<=2||L.length<=12?' open':''} data-chg="${esc(x.k)}"><summary><span class="ch-l">${esc(x.k)}${barH(s.p)}</span><span class="ch-n">${x.l.length} · ${hrsAt(s.all)} · ${pc==='✓'?'<b class="ch-ok">✓ heard</b>':pc}</span></summary>${x.l.map(y=>tRow(y,null)).join('')}</details>`}).join('')}finally{EST_SP=prev}};
+ const head=()=>{const sel=all.filter(x=>LB.t==='all'||x.i.who===LB.t),s=share(sel.map(x=>x.i)),pc=pctTxt(s.p),opts=[...new Set([spNow(),...LB_SP])].sort((a,z)=>a-z);
+  return `${sel.length} teaching${sel.length===1?'':'s'} · <b class="bk-h">${hrsAt(s.all,LB.sp)}</b> at <label class="sp-chip">${spLbl(LB.sp)} ▾<select data-lbsp aria-label="Show the hours at a listening speed">${opts.map(v=>`<option value="${v}"${v===LB.sp?' selected':''}>${spLbl(v)}${v===spNow()?' (yours)':''}</option>`).join('')}</select></label> · ${pc==='✓'?'all heard':pc+' heard'}${barH(s.p)}`};
+ openListSheet(name,`<div class="bps-t" style="margin:6px 4px 0">${esc(name)}</div>${b.bl?`<div class="bps-n" style="margin:2px 4px 6px">${esc(plainT(b.bl)).split('. ')[0]}</div>`:''}<div class="bps-n bk-tot" id="bktot">${head()}</div>${who.length>1?`<div class="t-sort t-who" role="group" aria-label="Teacher">${[['all','All'],...who.map(k=>[k,k])].map(([v,l])=>`<button data-lbt="${v}" class="${LB.t===v?'on':''}" aria-pressed="${LB.t===v}">${esc(l)}</button>`).join('')}</div>`:''}`,list,(el,re)=>{
+  const wireSp=()=>{const s=el.querySelector('[data-lbsp]');if(s)s.onchange=()=>{LB.sp=+s.value;el.querySelector('#bktot').innerHTML=head();wireSp();re()}};wireSp();
+  el.querySelectorAll('[data-lbt]').forEach(x=>x.onclick=()=>{LB.t=x.dataset.lbt;el.querySelectorAll('[data-lbt]').forEach(y=>{y.classList.toggle('on',y===x);y.setAttribute('aria-pressed',y===x)});el.querySelector('#bktot').innerHTML=head();wireSp();re()})})}
 /* a teacher's whole collection: sort by Bible order (passage order inside each book), newest or oldest; search; full details */
 let TS={k:null,sort:S.get('tsort','bible'),q:'',more:0};
 const fmtDate=d=>{try{return d?new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):''}catch(e){return d}};

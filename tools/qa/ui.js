@@ -797,6 +797,37 @@ const LONG = 'Verse 1\n' + verse(14, 'L') + '\n\nChorus\n' + verse(6, 'C') + '\n
     const ok = Object.entries(out).every(([n, o]) => good(o.top) && good(o.bottom) && o.top.text === 'Song' && o.top.label === 'Add a song' && o.stuck && (n === 'sideways' || +o.stuck > 0.5) && o.over <= 1 && o.opens && good(o.sets) && o.sets.text === 'Setlist' && o.sets.label === 'New setlist' && o.setOpens
       && o.flips === 0 && /Add “zzq” as a new song/.test(o.none || '') && o.prefill === 'zzq' && (n !== 'computer' || o.key) && o.empty.hero && o.empty.text === 'Your songbook is empty' && !o.errs.length);
     return ok || out; });
+  await T('U102 hours of teaching per book and chapter at your speed, and how much you have heard: the Books cards, the book sheet header (following the teacher filter), each chapter (count, hours, share, a bar, ✓ when all heard); a speed chip previews other speeds for the sheet and its rows without changing playback, and starts at your speed again', async () => {
+    const out = {};
+    for (const [name, dev] of [['iPhone 14', devices['iPhone 14']], ['iPhone SE', devices['iPhone SE']], ['iPad', devices['iPad Pro 11']]]) {
+      const cc = await b.newContext({ ...dev }); const X = await cc.newPage(); const e2 = []; X.on('pageerror', e => e2.push(e.message)); await X.goto(SITE); await wait(1500);
+      const o = await X.evaluate(async () => { const w2 = ms => new Promise(r => setTimeout(r, ms)); speed = 0.95; S.set('speed', 0.95);
+        const w = walk(), fa = firstAt(), eph = Object.values(I).filter(i => i.tr !== 'devotional' && !i.nar && i.audio && w[fa[i.id]] && w[fa[i.id]].b.name === 'Ephesians');
+        const len = i => Math.max(0, (+i.dur || 0) - (+i.s || 0) - (+i.e || 0)), all = eph.reduce((a, i) => a + len(i), 0);
+        // one chapter fully heard, one sermon half heard elsewhere
+        const byCh = {}; eph.forEach(i => { const r = prange(i.pass, 'Ephesians'); const k = w[fa[i.id]].c.intro || !r ? 'whole' : r.sc; (byCh[k] = byCh[k] || []).push(i); });
+        const fullK = Object.keys(byCh).find(k => k !== 'whole' && byCh[k].length >= 2 && byCh[k].every(i => len(i) > 0)); byCh[fullK].forEach(i => { prog[i.id] = { dur: i.dur, heard: i.dur, done: true, at: Date.now() }; });
+        const half = eph.find(i => !byCh[fullK].includes(i) && len(i) > 600); prog[half.id] = { dur: half.dur, heard: len(half) / 2, pos: 100, at: Date.now() }; S.set('prog', prog);
+        const heard = byCh[fullK].reduce((a, i) => a + len(i), 0) + len(half) / 2;
+        $('#tabs [data-tab2=library]').click(); await w2(200); LT = 'books'; render(); await w2(300);
+        const card = document.querySelector('[data-lbook="Ephesians"]'), cardTxt = card.querySelector('em').textContent, bar = parseFloat(card.querySelector('.hb>i').style.width);
+        openLibBook('Ephesians'); await w2(500);
+        const head = () => document.querySelector('#bktot').innerText.replace(/\s+/g, ' ');
+        const r = { cardTxt, bar, want: { all, heard, p: heard / all, h95: hrsAt(all, 0.95), h15: hrsAt(all, 1.5), short: hrsShort(all, 0.95), n: eph.length }, head0: head() };
+        const chs = [...document.querySelectorAll('#bps details.tch-b')].map(d => ({ k: d.dataset.chg, n: d.querySelector('.ch-n').textContent, bar: parseFloat(d.querySelector('.hb>i').style.width) }));
+        r.full = chs.find(c => c.k === 'Chapter ' + fullK); r.whole = chs.find(c => c.k === 'The whole book'); r.chCount = chs.length;
+        const sel = document.querySelector('[data-lbsp]'); sel.value = '1.5'; sel.dispatchEvent(new Event('change')); await w2(250);
+        r.head15 = head(); r.rowAt = (document.querySelector('#bps .tr2 .jw-t span') || {}).textContent || ''; r.speedAfter = speed;
+        const pl = document.querySelector('[data-lbt="Platt"]'); if (pl) { pl.click(); await w2(250); const pe = eph.filter(i => i.who === 'Platt'); r.platt = { head: head(), want: hrsAt(pe.reduce((a, i) => a + len(i), 0), 1.5), n: pe.length }; }
+        closeSeries(); await w2(300); openLibBook('Ephesians'); await w2(400); r.reopen = head();
+        r.over = document.documentElement.scrollWidth - innerWidth; return r; });
+      o.errs = e2.filter(m => !CUTOFF(m)); out[name] = o; await cc.close(); }
+    const ok = Object.values(out).every(o => { const W = o.want, pc = Math.round(W.p * 100) + '%';
+      return o.cardTxt === W.n + ' · ' + W.short && Math.abs(o.bar - W.p * 100) < 0.5 && o.head0.startsWith(W.n + ' teachings · ' + W.h95 + ' at 0.95×') && o.head0.endsWith(pc + ' heard')
+        && o.full && /✓ heard/.test(o.full.n) && o.full.bar >= 99.9 && o.whole !== undefined && o.chCount >= 6
+        && o.head15.startsWith(W.n + ' teachings · ' + W.h15 + ' at 1.5×') && o.head15.endsWith(pc + ' heard') && /at 1\.5×/.test(o.rowAt) && o.speedAfter === 0.95
+        && (!o.platt || o.platt.head.startsWith(o.platt.n + ' teaching' + (o.platt.n === 1 ? '' : 's') + ' · ' + o.platt.want + ' at 1.5×')) && /at 0\.95×/.test(o.reopen) && o.over <= 1 && !o.errs.length; });
+    return ok || out; });
   await T('U45 no page errors anywhere', async () => { const e = errs.filter(m => !CUTOFF(m)); return e.length === 0 || e.slice(0, 6); });
   const f = R.filter(r => !r[1].startsWith('PASS')).length; console.log(`\n${R.length - f}/${R.length} passed`); await b.close(); process.exit(f ? 1 : 0);
 })().catch(e => { console.log(R.map(r => r.join(' ')).join('\n')); console.error(e); process.exit(1); });
