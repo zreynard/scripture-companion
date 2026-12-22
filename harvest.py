@@ -158,6 +158,80 @@ def harvest_harvest_memphis() -> list[dict]:
     _log(f"harvest_memphis: {len(out)} sermons by Kennon Vaughan")
     return out
 
+# ---------- Tommy Bailey (The Village Chapel, Nashville): the church's Sunday Sermons podcast. Several preachers; his are
+# kept: the ones whose author or "Teacher:" line names him, and the 2024-26 ones that name nobody there but say "Join
+# Pastor Tommy". Only sermons whose main passage (the first one the listing names) is in the New Testament. In the
+# Library only (config.LIBRARY_ONLY): never on the road. Decisions by hand: data/tommy_refs.json. ----------
+TOMMY_SERIES_BITS = re.compile(r"^(?:The Gospel According to \w+|The Minor Prophets|The Dawn of Redeeming Grace|The Joy of Every Longing Heart|"
+                               r"The Word of God for All of Life|Come, Thou Long Expected Jesus|The Village Chapel|Sermon|Week \d+|Part \d+)$", re.I)
+
+def _tommy_bits(t: str) -> list[str]:
+    t = re.sub(r"\s*\|\s*(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}\s*$", "", t.strip())
+    t = re.sub(r"^((?:[1-3] )?[A-Z][a-z]+ [\d:\-–;, ]+) Sermon:\s*", r"\1 | ", t)
+    t = re.sub(r"(?<=[?!]) +(?=The Gospel According to |The Minor Prophets\b)", " | ", re.sub(r":\s+(?=The Gospel According to |The Minor Prophets\b)", " | ", t))   # "Missing The Point: The Gospel According to Luke - ..."   # "Acts 5:1-11 Sermon: Taking Seriously ..."
+    return [b.strip() for b in re.split(r"\s+\|\s*|\|\s+|\s+[-–]\s+|:\s+(?=(?:[1-3] )?[A-Z][a-z]+ \d)", t) if b.strip()]
+
+def _tommy_title(t: str, passage: str) -> str:
+    from refs import parse_refs
+    bits = [b for b in _tommy_bits(t) if not TOMMY_SERIES_BITS.match(b)]
+    words = [b for b in bits if not (parse_refs(b) and re.fullmatch(r"[\w\s:;,&\-–.]+", b) and re.match(r"(?:[1-3] )?[A-Z][a-z]+(?: of [A-Z][a-z]+)? \d", b))]
+    words = [re.sub(r",? Week \d+$", "", re.sub(r"^(?:[1-3] )?[A-Z][a-z]+ [\d:\-–;, ]+,? Week \d+$", "", b)).strip() for b in words]
+    words = [w for w in words if w]
+    return words[0] if words else (passage or t)
+
+def harvest_village_chapel() -> list[dict]:
+    r = get(config.VILLAGE_CHAPEL_FEED, timeout=90)
+    if not r.ok:
+        _log(f"village_chapel: feed fetch failed {r.status} {r.note}")
+        return []
+    from refs import parse_refs, merge_refs, refs_to_text
+    from canon import BOOKS
+    nt = {b[0] for b in BOOKS if b[3] == "NT"}
+    p = os.path.join(DATA, "tommy_refs.json")
+    hand = json.load(open(p, encoding="utf-8")) if os.path.exists(p) else {}   # {guid: {"keep": bool, "pass": "...", "title": "..."}}
+    secs = lambda d: int(d) if (d or "").isdigit() else sum(int(v) * 60 ** i for i, v in enumerate(reversed([x for x in (d or "").split(":") if x.isdigit()])))
+    out, seen, why = [], set(), {}
+    for it in parse_rss(r.text):
+        enc, guid = html_unescape(it.get("enclosure") or ""), it.get("guid") or ""
+        if not enc or not guid: continue
+        t, a, desc = it["title"], it["author"] or "", re.sub(r"\s+", " ", it["description"] or "")
+        h = hand.get(guid, {})
+        teacher = (re.search(r"Teacher:\s*(?:Pastor\s+)?([A-Z][\w.]*(?: [A-Z][\w.]*)?)", desc) or [None, ""])[1]
+        named = ("tommy bailey" in a.lower() or teacher == "Tommy Bailey"
+                 or (not teacher and re.fullmatch(r"(?:The Village Chapel.*)?", a) and re.search(r"\bPastor Tommy\b", desc)
+                     and not re.search(r"\bPastor (?:Jim|Matt|Tom|Ryan|Scotty)\b|Kim Thomas", desc)))
+        if h.get("keep") is False or not (named or h.get("keep")):
+            why["other preacher"] = why.get("other preacher", 0) + 1; continue
+        dur = secs(it["duration"])
+        if dur and dur < 1200: why["short"] = why.get("short", 0) + 1; continue
+        # the main passage: the first one the title names, else the first one the description names
+        cand = [b for b in _tommy_bits(t) if not TOMMY_SERIES_BITS.match(b)]
+        refs = next((x for x in (parse_refs(b) for b in cand) if x and not any(r.whole_book for r in x)), []) if not h.get("pass") else parse_refs(h["pass"])
+        if not refs:
+            head = re.split(r"Teacher:|Support the show|Join (?:us|Pastor)", desc)[0]
+            refs = [x for x in parse_refs(re.sub(r"The Gospel According to \w+", " ", head)) if not x.whole_book][:1]
+        if not refs: why["no passage"] = why.get("no passage", 0) + 1; _log(f"village_chapel: no passage: {t}"); continue
+        if refs[0].book not in nt: why["Old Testament"] = why.get("Old Testament", 0) + 1; continue
+        passage = refs_to_text(merge_refs([x for x in refs if x.book in nt]))
+        title = h.get("title") or _tommy_title(t, passage)
+        key = (re.sub(r"[^a-z0-9]+", " ", title.lower()).strip(), it["pubdate"][:16])
+        if key in seen: continue
+        seen.add(key)
+        e = make_entry(source="village_chapel", source_url=config.VILLAGE_CHAPEL_FEED, url=config.VILLAGE_CHAPEL_FEED + "#" + guid,
+                       title=title, description="", published=it["pubdate"], duration=str(dur or ""), author="Tommy Bailey",
+                       era="tommy", extra_ref_text=passage)
+        if e["refs_text"] != passage:   # the cleaned title named a passage of its own ("Colossians 3"): the listing's main passage wins
+            m = merge_refs(parse_refs(passage))
+            e["refs"] = {b: {"chapters": sorted(d["chapters"]), "verse_level": d["verse_level"], "whole_book": d["whole_book"], "raw": d["raw"]} for b, d in m.items()}
+            e["refs_text"], e["ref_how"] = passage, "stated"
+        e["description"] = desc[:4000]
+        e["speaker"], e["speaker_evidence"] = "Tommy", ("hand-checked" if h.get("keep") else "feed-names-him")
+        e["track"] = "sermon"
+        e["audio_override"] = enc
+        out.append(e)
+    _log(f"village_chapel: {len(out)} New Testament sermons by Tommy Bailey; left out: {why}")
+    return out
+
 # ---------- Stephen Davey's full sermons (Wisdom International's archive; lists in data/davey_archive/, audio found by
 # tools/davey_resolve.py on Wisdom's media server) ----------
 def harvest_davey_archive() -> list[dict]:
@@ -753,7 +827,7 @@ def harvest_youtube_audio() -> list[dict]:
     return out
 
 # ---------- orchestration ----------
-ALL_SOURCES = ["fearless", "harvest_memphis", "davey_archive", "brookhills_ia", "brookhills", "skip_archive", "skip_church", "skip_connect", "davey_sermons", "davey_wfth", "davey_journey", "ptw", "platt_messages", "secret_church", "secret_church_podcast", "twr360", "radical", "mclean", "2819_podcast",
+ALL_SOURCES = ["fearless", "harvest_memphis", "village_chapel", "davey_archive", "brookhills_ia", "brookhills", "skip_archive", "skip_church", "skip_connect", "davey_sermons", "davey_wfth", "davey_journey", "ptw", "platt_messages", "secret_church", "secret_church_podcast", "twr360", "radical", "mclean", "2819_podcast",
                "youtube_2819", "youtube_pam", "youtube_victory", "victory_podcast"]
 
 def run(sources: list[str], radical_limit: int | None = None):
@@ -782,6 +856,7 @@ def run(sources: list[str], radical_limit: int | None = None):
             elif s == "secret_church_podcast": entries = harvest_itunes_podcast("secret_church_podcast", config.PODCAST_SEARCH_TERMS["secret_church"], r"secret church", "platt", channel_default="Platt")
             elif s == "fearless": entries = harvest_fearless()
             elif s == "harvest_memphis": entries = harvest_harvest_memphis()
+            elif s == "village_chapel": entries = harvest_village_chapel()
             elif s == "davey_archive": entries = harvest_davey_archive()
             elif s == "brookhills_ia": entries = harvest_brookhills_ia()
             elif s == "mclean": entries = harvest_itunes_podcast("mclean_podcast", config.PODCAST_SEARCH_TERMS["mclean"], r"mclean", "platt") + harvest_mclean_api()

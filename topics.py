@@ -5,6 +5,7 @@ mention it), exclusions for the false hits found in review, the key passages, th
 and a few essential teachings picked by title. Recordings stay one item each; a topic only points at them.
 """
 import re
+import config
 
 # (id, name, blurb, key passages [(book, chapter, label, note)], title pattern, exclusions, Secret Church nights, essentials)
 TOPICS = [
@@ -183,7 +184,7 @@ def build(items, chapters, on_road):
         R, N = re.compile(rx, re.I), re.compile(nx, re.I) if nx else None
         best = {}
         for i in items.values():
-            if i["tr"] == "devotional" or not i.get("audio"):
+            if i["tr"] == "devotional" or not i.get("audio") or i["who"] in config.LIBRARY_ONLY:   # Library-only teachers stay in their own row
                 continue
             t = _title(i["t"])
             if not R.search(t) or (N and N.search(t)) or re.match(r"^\s*Secret Church\b", t):

@@ -216,6 +216,8 @@ SC_PASSAGES.update({
 SC_NO_PLACE = set()
 # shows kept in the catalog but left off the road (Pray the Word: short prayers, not teaching)
 OFF_ROAD_SOURCES = {"ptw"}
+# teachers shown only in Library -> Teachers: never on the road, in Core, the Books tab, search, Shuffle or Series
+LIBRARY_ONLY = {"Tommy"}
 # Stephen Davey: hidden (the user's choice, Nov 2026) except his most essential sermons: his picks in Topics, the only
 # teaching on Jonah 2-3, and the chapters where only his teaching is good enough for the Journey's Core pick. Set DAVEY_HIDDEN = False to bring all of him back (his feeds keep harvesting daily).
 DAVEY_HIDDEN = True
@@ -262,6 +264,9 @@ SKIP_TOPICAL_KEEP = {"a4b8a24a1cb7": "Song of Solomon"}   # The Shulamite Bride 
 FEARLESS_FEED = "https://praise.global/feed/fearlesstn"
 # Kennon Vaughan (Harvest Church, Memphis): the church's Sunday podcast (Simplecast). Several preachers; his are kept.
 HARVEST_MEMPHIS_FEED = "https://feeds.simplecast.com/FdSEiZhg"
+# Tommy Bailey (The Village Chapel, Nashville): the church's Sunday Sermons podcast (Buzzsprout). Several preachers; his
+# New Testament sermons are kept, for the Library only (LIBRARY_ONLY): never on the road.
+VILLAGE_CHAPEL_FEED = "https://rss.buzzsprout.com/2431605.rss"
 SHOWS = {"fearless": "Fearless Church", "brookhills_ia": "The Church at Brook Hills", "davey_archive": "Sermon archive", "ptw": "Pray the Word", "davey_wfth": "Wisdom for the Heart", "davey_journey": "The Wisdom Journey"}
 # Skip Heitzig (Calvary Church, Albuquerque): public podcast feeds. Each episode's itunes:author names its speaker.
 SKIP_FEEDS = {

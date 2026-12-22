@@ -828,6 +828,48 @@ const LONG = 'Verse 1\n' + verse(14, 'L') + '\n\nChorus\n' + verse(6, 'C') + '\n
         && o.head15.startsWith(W.n + ' teachings · ' + W.h15 + ' at 1.5×') && o.head15.endsWith(pc + ' heard') && /at 1\.5×/.test(o.rowAt) && o.speedAfter === 0.95
         && (!o.platt || o.platt.head.startsWith(o.platt.n + ' teaching' + (o.platt.n === 1 ? '' : 's') + ' · ' + o.platt.want + ' at 1.5×')) && /at 0\.95×/.test(o.reopen) && o.over <= 1 && !o.errs.length; });
     return ok || out; });
+  await T('U103 Tommy Bailey is in the Library only: his own Teachers row ("Tommy" where one word shows) lists only his New Testament sermons, grouped by book; none is on the road, in Core, Go Deeper, Topics, Series, the Books tab, search or the Library Shuffle; one plays from his sheet (artwork shows its passage, skip buttons are safe), counts under his name in Listening, can be shared and favorited, and Recently played calls it Library', async () => {
+    const out = {};
+    for (const [name, dev] of [['iPhone 14', devices['iPhone 14']], ['iPad', devices['iPad Pro 11']]]) {
+      const cc = await b.newContext({ ...dev }); const X = await cc.newPage(); const e2 = []; X.on('pageerror', e => e2.push(e.message)); await X.goto(SITE); await wait(1500); if (name === 'iPhone 14') await seedMusicAndTones(X);
+      const o = await X.evaluate(async () => { const w2 = ms => new Promise(r => setTimeout(r, ms)), NT = D.books.slice(D.books.findIndex(b => b.name === 'Matthew')).map(b => b.name);
+        const T = Object.values(I).filter(i => i.who === 'Tommy' && i.tr !== 'devotional' && !i.nar && i.audio), ids = new Set(T.map(i => i.id)), r = { n: T.length };
+        r.nt = T.every(i => NT.some(b => i.pass.startsWith(b + ' ')) && !/bailey/i.test(i.t)) && T.every(i => passBook(i.pass));
+        const fa = firstAt(), roadIds = new Set(D.books.flatMap(b => b.ov.concat((b.spans || []).map(x => x.id), b.ch.flatMap(c => c.ids))));
+        const js = JSON.stringify([D.core, D.topics, D.bp]);
+        r.off = T.every(i => fa[i.id] == null && !roadIds.has(i.id) && !js.includes('"' + i.id + '"'));
+        r.shuf = shPool().some(i => ids.has(i.id)) ? 'in Library Shuffle' : shPool('Tommy').length;
+        $('#tabs [data-tab2=library]').click(); await w2(200); LT = 'books'; render(); await w2(200);
+        r.books = [...document.querySelectorAll('[data-lbook]')].reduce((a, e) => a + parseInt(e.querySelector('em').textContent), 0);
+        r.booksWant = Object.values(I).filter(i => i.tr !== 'devotional' && !i.nar && i.audio && walk()[fa[i.id]]).length;
+        LT = 'teachers'; render(); await w2(200); const row = document.querySelector('[data-tch="Tommy"]'); r.row = row && row.innerText.replace(/\s+/g, ' ');
+        row.click(); await w2(500); const sh = document.querySelector('#bps'); r.title = (sh.querySelector('h2,h1,.bps-t') || {}).textContent || '';
+        r.groups = [...sh.querySelectorAll('details.tch-b summary')].map(s => s.textContent.replace(/\d+\s*$/, '').trim());
+        sh.querySelectorAll('details.tch-b').forEach(d => d.open = true); await w2(200); r.rows = sh.querySelectorAll('#tlist [data-play]').length; r.other = /Other teaching/.test(sh.innerText);
+        r.over = document.documentElement.scrollWidth - innerWidth; return r; });
+      if (name === 'iPhone 14') {
+        const ID = await X.evaluate(() => { const i = Object.values(I).find(i => i.who === 'Tommy' && /Stubborn Hope/.test(i.t)) || Object.values(I).find(i => i.who === 'Tommy'); LDAY = {}; S.set('lday', {}); I[i.id].audio = __tone; I[i.id].s = 0; return i.id; });
+        await X.click(`#bps [data-play="${ID}"]`); await wait(9000); await X.evaluate(() => { audio.pause(); setMini(false); }); await wait(300);
+        Object.assign(o, await X.evaluate(async ID => { const w2 = ms => new Promise(r => setTimeout(r, ms)), r = {};
+          const e = LDAY[lgDay(Date.now()) + '|' + lgDev()] || {}; r.played = { cur: cur === ID, who: (e.w || {}).Tommy || 0, j: e.j || 0 };
+          r.art = document.querySelector('#np-art').innerText.replace(/\s+/g, ' '); r.np = document.querySelector('#np-s').textContent; r.where = where(ID);
+          try { skipTrack(1); skipTrack(-1); r.skip = true; } catch (x) { r.skip = String(x); }
+          r.share = canShare(ID); r.page = (await fetch('s/' + ID + '.html')).ok; setFav(ID, true); r.fav = isFav(ID) && favList().some(x => x.id === ID);
+          audio.pause(); setMini(true); closeSeries(); await w2(200); LT = 'teachers'; render(); await w2(300);
+          const rec = [...document.querySelectorAll('.lib-rec [data-full="' + ID + '"]')][0]; r.recent = rec && rec.innerText.replace(/\s+/g, ' ');
+          prog[ID] = Object.assign({}, prog[ID], { dur: I[ID].dur, heard: 900, at: Date.now() }); S.set('prog', prog);   /* teachers list from a minute heard */
+          setView('settings'); await w2(300); const st = document.querySelector('#openstats'); if (st) { st.click(); await w2(500); } r.stats = view === 'stats' && /Tommy Bailey/.test(document.querySelector('#main').innerText);
+          return r; }, ID));
+        // search: neither his sermons nor his name come up
+        await X.evaluate(() => { setView('library'); openSearch(); }); await wait(300); await X.fill('#sq', 'Stubborn Hope'); await wait(900);
+        o.srch1 = await X.evaluate(ID => document.querySelector('#sres').innerHTML.includes(ID), ID); await X.fill('#sq', 'Tommy Bailey'); await wait(900);
+        o.srch2 = await X.evaluate(() => { const h = document.querySelector('#sres').innerHTML; return h.includes('teacher|Tommy') || Object.values(I).some(i => i.who === 'Tommy' && h.includes('"' + i.id + '"')); }); }
+      o.errs = e2.filter(m => !CUTOFF(m)); out[name] = o; await cc.close(); }
+    const ok = Object.entries(out).every(([name, o]) => o.n >= 40 && o.nt && o.off && typeof o.shuf === 'number' && o.shuf > 0 && o.books === o.booksWant
+      && o.row === 'TB Tommy Bailey ' + o.n + ' teachings ›' && /Tommy Bailey/.test(o.title) && o.rows === o.n && !o.other && o.groups.length >= 5 && o.groups.every(g => /^[123]? ?[A-Z][a-z]+$/.test(g)) && o.over <= 1 && !o.errs.length
+      && (name !== 'iPhone 14' || (o.played.cur && o.played.who >= 5 && o.played.j === 0 && /^TOMMY BAILEY [A-Z][a-z]+ \d+$/i.test(o.art) && /^Tommy Bailey · [A-Z][a-z]+ \d+$/.test(o.np) && o.skip === true
+        && o.share && o.page && o.fav && o.recent && /^LIBRARY .* Tommy · /i.test(o.recent) && o.stats && o.srch1 === false && o.srch2 === false)));
+    return ok || out; });
   await T('U45 no page errors anywhere', async () => { const e = errs.filter(m => !CUTOFF(m)); return e.length === 0 || e.slice(0, 6); });
   const f = R.filter(r => !r[1].startsWith('PASS')).length; console.log(`\n${R.length - f}/${R.length} passed`); await b.close(); process.exit(f ? 1 : 0);
 })().catch(e => { console.log(R.map(r => r.join(' ')).join('\n')); console.error(e); process.exit(1); });

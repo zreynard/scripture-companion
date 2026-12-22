@@ -192,7 +192,7 @@ def main():
         if e["source"].startswith("skip_") and e.get("track") == "overview" and len(e.get("refs") or {}) == 1 and is_walk(t):
             (b, d), = e["refs"].items()
             if not d["whole_book"] and b in CHAPTERS and len(d["chapters"]) < CHAPTERS[b] and min(d["chapters"]) > 1: e["track"] = "sermon"
-    usable = [e for e in entries if e["tier"] in ("V2", "V1") and e["source"] not in config.OFF_ROAD_SOURCES and skip_kept(e) and (e["speaker"] in ("Platt", "PAM", "Davey", "Skip") or e["speaker"] in team or skip_guest(e) or e["speaker"].startswith("fearless:") or e["speaker"] == "Vaughan") and not (config.DAVEY_HIDDEN and e["speaker"] == "Davey" and e["id"] not in config.DAVEY_KEEP)]
+    usable = [e for e in entries if e["tier"] in ("V2", "V1") and e["source"] not in config.OFF_ROAD_SOURCES and skip_kept(e) and (e["speaker"] in ("Platt", "PAM", "Davey", "Skip") or e["speaker"] in team or skip_guest(e) or e["speaker"].startswith("fearless:") or e["speaker"] == "Vaughan" or e["speaker"] in config.LIBRARY_ONLY) and not (config.DAVEY_HIDDEN and e["speaker"] == "Davey" and e["id"] not in config.DAVEY_KEEP)]
     items, by_chapter, by_book_ov, spans = {}, defaultdict(list), defaultdict(list), defaultdict(list)
     CH, WALK, VS, VSER = {}, {}, {}, {}  # chapters per book for each item; WALK = titled only by its passage (a walk-through message); VS = verses
     VC = {}
@@ -245,7 +245,7 @@ def main():
     pod_nights = {e.get("sc_season") for e in usable if e["source"] == "secret_church_podcast" and e.get("sc_season")}
     usable = [e for e in usable if not (e["source"] == "twr360_secret_church" and e.get("sc_season") in pod_nights)]
     for e in usable:
-        it = {"id": e["id"], "t": re.sub(r"\s{2,}", " ", re.sub(r"[\ue000-\uf8ff]", " ", e["title"])).strip(), "who": "Fearless" if e["speaker"].startswith("fearless:") else "Vaughan" if e["speaker"] == "Vaughan" else "PAM" if (e["speaker"] == "PAM" or e["speaker"] in team) else ("Skip" if skip_guest(e) else e["speaker"] if e["speaker"] in ("Davey", "Skip") else "Platt"),
+        it = {"id": e["id"], "t": re.sub(r"\s{2,}", " ", re.sub(r"[\ue000-\uf8ff]", " ", e["title"])).strip(), "who": e["speaker"] if e["speaker"] in config.LIBRARY_ONLY else "Fearless" if e["speaker"].startswith("fearless:") else "Vaughan" if e["speaker"] == "Vaughan" else "PAM" if (e["speaker"] == "PAM" or e["speaker"] in team) else ("Skip" if skip_guest(e) else e["speaker"] if e["speaker"] in ("Davey", "Skip") else "Platt"),
               "show": config.SHOWS.get(e["source"]),
               **({"s": 13} if e["source"] == "skip_archive" and re.match(r"\s*Flight\b", e["title"]) else   # every 30,000 Feet flight opens with the same 13-second intro
                  ({"s": INTROS[e["id"]]} if INTROS[e["id"]] else {}) if e["id"] in INTROS else {"s": config.INTRO_SKIP[e["source"]]} if config.INTRO_SKIP.get(e["source"]) else {}),
@@ -265,6 +265,7 @@ def main():
         ref_how[it["id"]] = e.get("ref_how", "curated")
         cited[it["id"]] = len({(r.book, tuple(sorted(r.chapters))) for r in parse_refs(e.get("description", "")) if not r.whole_book})
         title_states[it["id"]] = bool(parse_refs(e["title"]))
+        if it["who"] in config.LIBRARY_ONLY: continue   # Library -> Teachers only: never placed on the road (chapters, overviews, spans)
         ov_books = [b for b, d in e["refs"].items() if e["track"] == "overview" and (d["whole_book"] or len(d["chapters"]) / CHAPTERS[book] >= 0.6)] if False else \
                    [b for b, d in e["refs"].items() if e["track"] == "overview" and (d["whole_book"] or len(d["chapters"]) / CHAPTERS[b] >= 0.6)]
         if len(ov_books) > 1:
@@ -482,7 +483,7 @@ def main():
         import pickle; pickle.dump({"books": books, "items": items, "VS": VS, "ref_how": ref_how, "cited": cited, "item_books": item_books,
                                     "VC": {b[0]: [vcount(b[0], c) for c in range(1, b[2] + 1)] for b in BOOKS}}, open(os.environ["CORE_DUMP"], "wb"))
     CORE = _core.select(books, items, VS, ref_how, cited, item_books, {b[0]: [vcount(b[0], c) for c in range(1, b[2] + 1)] for b in BOOKS})
-    data = {"built": __import__("datetime").date.today().isoformat(), "hide": ["Davey"] if config.DAVEY_HIDDEN else [], "core": CORE["app"], "items": items, "books": books, "narr": narr, "intro": intro, "itx": intro_txt,
+    data = {"built": __import__("datetime").date.today().isoformat(), "hide": ["Davey"] if config.DAVEY_HIDDEN else [], "libonly": sorted(config.LIBRARY_ONLY), "core": CORE["app"], "items": items, "books": books, "narr": narr, "intro": intro, "itx": intro_txt,
             "sc": {"events": sc_events, "ids": [i["id"] for i in sc_items]}, "ptw": [i["id"] for i in ptw], "bp": big_picture(items, VSER),
             "topics": topics.build(items, CH, {i for lst in by_chapter.values() for i in lst} | {i for lst in by_book_ov.values() for i in lst}),
             "alias": {a.lower().replace(".", ""): b[0] for b in BOOKS for a in b[4] + [b[0], b[1]]},
@@ -1997,8 +1998,12 @@ function stopRead(x){return x.c.sec?!!(read[x.b.abbr+'s']||stopIds(x).some(id=>(
 /* saved places from before book stops existed: move them once onto the same chapter */
 function migrateCamp3(){if(S.get('camp3'))return;if(camp!=null){const o=walk(true)[camp];if(o){const k=stopKey(o),i=walk().findIndex(x=>stopKey(x)===k);if(i>=0){camp=i;S.set('camp',camp)}}}S.set('camp3',1)}
 function migrateCamp(){if(S.get('camp2'))return;if(camp!=null){let cum=0,bi=0;for(const b of books()){if(camp<cum+b.n){camp=camp+bi+1;break}cum+=b.n;bi++}S.set('camp',camp)}S.set('camp2',1)}
-const NAMES={Platt:'David Platt',PAM:'Philip Anthony Mitchell',Davey:'Stephen Davey',Skip:'Skip Heitzig',Fearless:'Fearless Church',Vaughan:'Kennon Vaughan'};
+const NAMES={Platt:'David Platt',PAM:'Philip Anthony Mitchell',Davey:'Stephen Davey',Skip:'Skip Heitzig',Fearless:'Fearless Church',Vaughan:'Kennon Vaughan',Tommy:'Tommy Bailey'};
 function teacher(i){return i.by||NAMES[i.who]}
+/* teachers shown only in Library -> Teachers (config.LIBRARY_ONLY): never on the road, in Core, Books, search, Shuffle, Series or Topics */
+const LIBO=D.libonly||[],libOnly=i=>!!i&&LIBO.includes(i.who);
+const SHORT_N={Tommy:'Tommy'};   /* the short label a teacher goes by where the app shows one word (else the last name) */
+function tShort(i){return (!i.by&&SHORT_N[i.who])||teacher(i).split(' ').slice(-1)[0]}
 function dispTitle(i){let t=(i.sc?(i.t||'').replace(/^\s*\d+\.\d+\s*[–—-]\s*/,''):(i.t||''));if(i.sc&&/^(introduction|conclusions?|critical conclusions|gospel foundations|gospel conclusions|practical takeaways|applications|the gospel|concluding challenges)\b/i.test(t)){const ev=(D.sc.events||[]).find(e=>e.n===i.sc[0]);if(ev)t=ev.title+': '+t}const fl=t.match(/^Flight\s+([1-3]?[A-Z]{2,4}?)(\d{1,2})\b(?:\s*-\s*(Part\s+\w+))?/);if(fl){const ord=books().map(x=>x.name),bk=fl[1]==='INT'?['Between the Testaments']:(i.pass||'').split(';').map(x=>x.replace(/the book of/i,'').replace(/\s+\d+(?:\s*[-–]\s*\d+)?\s*$/,'').trim()).filter(Boolean).sort((p,q)=>ord.indexOf(p)-ord.indexOf(q));return ['Bible from 30,000 Feet',bk.join(', ')+(+fl[2]>1?' ('+(+fl[2])+')':''),fl[3]].filter(Boolean).join(' · ')}if(!t.includes('|'))return t;const parts=t.split('|').map(x=>x.trim()).filter(Boolean),who=(teacher(i)||'').toLowerCase();
  const keep=parts.filter(x=>!/^(?:[1-3]\s?)?[A-Za-z]+\.?\s*\d+(?::\d+)?(?:\s*[-–]\s*\d+(?::\d+)?)?$/.test(x)&&!(who&&x.toLowerCase().replace(/^(elder|pastor|minister)\s+/,'')===who.replace(/^(elder|pastor|minister)\s+/,''))&&!/^(philip anthony mitchell|pam)$/i.test(x));
  return keep.length?keep.join(' · '):t}
@@ -2366,7 +2371,7 @@ function closeSeries(){const el=$('#bps');el.classList.remove('on');document.bod
 function wireBP(){document.querySelectorAll('#main [data-bps]').forEach(b=>b.onclick=()=>openSeries(b.dataset.bps));document.querySelectorAll('#main [data-bpcont]').forEach(b=>b.onclick=()=>{const t=bpGet(b.dataset.bpcont);bpPlay(t.id,bpIds(t)[bpAt(t)])})}
 
 /* ---- Library: Secret Church, the four teachers, what you played lately ---- */
-const TCH_C={Platt:'#2f4a6b',PAM:'#7a4b2a',Skip:'#5b4a7a',Davey:'#3c5a4c',Fearless:'#6b5320',Vaughan:'#2f5d62'};
+const TCH_C={Platt:'#2f4a6b',PAM:'#7a4b2a',Skip:'#5b4a7a',Davey:'#3c5a4c',Fearless:'#6b5320',Vaughan:'#2f5d62',Tommy:'#6b4a5a'};
 let LT=S.get('libtab','teachers');
 /* each topic's tile: a muted colour and a line drawing, like the teachers' and series' covers */
 const TOPIC_IC={kingdom:['#6b5320','<path d="M4 17 3 7l5 4 4-6 4 6 5-4-1 10z"/><path d="M4 20.5h16"/>'],
@@ -2670,10 +2675,10 @@ function libView(){const cnt={};Object.values(I).forEach(i=>{if(i.tr!=='devotion
  const rec=Object.entries(prog).filter(([id,p])=>I[id]&&!I[id].nar&&p&&p.at).sort((a,z)=>z[1].at-a[1].at).slice(0,6);
 
  {const nf=favList().length;if(nf)h+=`<button class="lib-t sh-row fav-row" data-favs><span class="av sh-av fav-av">${IC_HEART(true).replace(/19/g,'21')}</span><span><b>Favorites</b><em>${nf} sermon${nf===1?'':'s'} you’ve marked</em></span><i>›</i></button>`}
- h+=`<div class="jv-sec sh-sec"><span>Teachers</span>${shLenPick()}</div><button class="lib-t sh-row" data-shuf=""><span class="av sh-av"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></span><span><b>Shuffle</b><em id="shsub">A sermon you haven’t heard</em></span><i class="sh-pl"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8.5 5.6v12.8a.8.8 0 0 0 1.2.7l10-6.4a.8.8 0 0 0 0-1.4l-10-6.4a.8.8 0 0 0-1.2.7z" fill="currentColor"/></svg></i></button>`+['Platt','PAM','Skip','Davey','Vaughan','Fearless'].filter(k=>!HIDE.includes(k)).filter(k=>cnt[k]).map(k=>`<button class="lib-t" data-tch="${k}"><span class="av" style="background:${TCH_C[k]}">${(n=>n[0][0]+n[n.length-1][0])(NAMES[k].split(' '))}</span><span><b>${NAMES[k]}</b><em>${(cnt[k]||0).toLocaleString()} teachings</em></span><i>›</i></button>`).join('');
+ h+=`<div class="jv-sec sh-sec"><span>Teachers</span>${shLenPick()}</div><button class="lib-t sh-row" data-shuf=""><span class="av sh-av"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></span><span><b>Shuffle</b><em id="shsub">A sermon you haven’t heard</em></span><i class="sh-pl"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8.5 5.6v12.8a.8.8 0 0 0 1.2.7l10-6.4a.8.8 0 0 0 0-1.4l-10-6.4a.8.8 0 0 0-1.2.7z" fill="currentColor"/></svg></i></button>`+['Platt','PAM','Skip','Davey','Vaughan','Fearless','Tommy'].filter(k=>!HIDE.includes(k)).filter(k=>cnt[k]).map(k=>`<button class="lib-t" data-tch="${k}"><span class="av" style="background:${TCH_C[k]}">${(n=>n[0][0]+n[n.length-1][0])(NAMES[k].split(' '))}</span><span><b>${NAMES[k]}</b><em>${(cnt[k]||0).toLocaleString()} teachings</em></span><i>›</i></button>`).join('');
  const fav=Object.entries(S.get('fav',{})).filter(([id])=>I[id]).sort((a,z)=>z[1]-a[1]);
- if(false&&fav.length)h+=`<div class="jv-sec">Saved</div><div class="lib-rec">${fav.slice(0,12).map(([id])=>{const left=leftOf(id);return `<button data-full="${id}"><small>${esc(teacher(I[id]).split(' ').slice(-1)[0])}</small><b>${esc(dispTitle(I[id]))}</b><em>${esc(I[id].pass?shortPass(I[id].pass):'')}${isDone(id)?' · heard':left?' · '+atSpd(left)+' left':''}</em></button>`}).join('')}</div>`;
- if(rec.length)h+=`<div class="jv-sec">Recently played</div><div class="lib-rec">${rec.map(([id,p])=>{const s=bpOf(id),left=leftOf(id);return `<button data-${s?'bpplay2':'full'}="${id}"${s?` data-sid="${s.id}"`:''}><small>${s?'Series':'Journey'}</small><b>${esc(s?bpName(s,id):dispTitle(I[id]))}</b><em>${esc(teacher(I[id]).split(' ').slice(-1)[0])} · ${p.done?'heard':left?atSpd(left)+' left':'started'}</em></button>`}).join('')}</div>`;
+ if(false&&fav.length)h+=`<div class="jv-sec">Saved</div><div class="lib-rec">${fav.slice(0,12).map(([id])=>{const left=leftOf(id);return `<button data-full="${id}"><small>${esc(tShort(I[id]))}</small><b>${esc(dispTitle(I[id]))}</b><em>${esc(I[id].pass?shortPass(I[id].pass):'')}${isDone(id)?' · heard':left?' · '+atSpd(left)+' left':''}</em></button>`}).join('')}</div>`;
+ if(rec.length)h+=`<div class="jv-sec">Recently played</div><div class="lib-rec">${rec.map(([id,p])=>{const s=bpOf(id),left=leftOf(id);return `<button data-${s?'bpplay2':'full'}="${id}"${s?` data-sid="${s.id}"`:''}><small>${s?'Series':libOnly(I[id])?'Library':'Journey'}</small><b>${esc(s?bpName(s,id):dispTitle(I[id]))}</b><em>${esc(tShort(I[id]))} · ${p.done?'heard':left?atSpd(left)+' left':'started'}</em></button>`}).join('')}</div>`;
  const sk=Object.keys(SKIP).length;if(sk)h+=`<button class="lnk lib-sk" id="unskip">${sk} skipped for now — bring them back</button>`;
  return h+'</div>'}
 /* a sheet over the page (#bps) holding a list of teachings; rows play in place */
@@ -2685,11 +2690,11 @@ function goStop(bk,c){const w=walk(),i=w.findIndex(x=>x.b.name===bk&&!x.c.intro&
 function openSCNight(n){closeSeries();OPEN.add('sc:'+n);view='sc';S.set('view',view);render();setTimeout(()=>{const d=document.querySelector(`[data-sck="sc:${n}"]`);if(d){d.open=true;d.scrollIntoView({block:'start'})}},40)}
 /* Private topics: defined in your private backup repo (private/topics.json) and built here, only on devices that have
    your backup key. Nothing about them is in this public page; a device without the key never asks for them. */
-const PT_ORDER={Platt:0,PAM:1,Davey:2,Skip:3,Vaughan:4,Fearless:5},LOCK_IC='<svg class="pt-lock" viewBox="0 0 24 24" width="12" height="12" aria-label="Private"><rect x="5" y="11" width="14" height="9" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+const PT_ORDER={Platt:0,PAM:1,Davey:2,Skip:3,Vaughan:4,Fearless:5,Tommy:6},LOCK_IC='<svg class="pt-lock" viewBox="0 0 24 24" width="12" height="12" aria-label="Private"><rect x="5" y="11" width="14" height="9" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 function ptTitle(t){t=(t||'').replace(/\s*\([^)]*\d[^)]*\)\s*/g,' ');let g=t.split('|').map(x=>x.trim());if(g.length>2)g=g.slice(0,2);else if(g.length===2&&/David Platt|^[A-Z][a-z]+ [A-Z][a-z]+$|Image Of|Kingmaker|Let Down|How To Fight|Here As It Is/.test(g[1]))g=g.slice(0,1);return g.join(' | ').trim()}
 function ptKey(t){return ptTitle(t).toLowerCase().replace(/’/g,"'").replace(/[^a-z0-9]+/g,' ').trim()}
 function ptBuild(d){let R=null,N;try{R=d.rx?new RegExp(d.rx,'i'):null;N=d.nx?new RegExp(d.nx,'i'):null}catch(e){return null}
- const best={};if(R)for(const i of Object.values(I)){if(i.tr==='devotional'||!i.audio||i.nar||String(i.id).startsWith('int:'))continue;const t=ptTitle(i.t);if(!R.test(t)||(N&&N.test(t))||/^\s*Secret Church\b/.test(t))continue;
+ const best={};if(R)for(const i of Object.values(I)){if(i.tr==='devotional'||!i.audio||i.nar||libOnly(i)||String(i.id).startsWith('int:'))continue;const t=ptTitle(i.t);if(!R.test(t)||(N&&N.test(t))||/^\s*Secret Church\b/.test(t))continue;
   const k=i.who+'|'+ptKey(i.t),r=[i.dur?1:0,i.date||''],h=best[k];if(!h||r[0]>h.r[0]||(r[0]===h.r[0]&&r[1]>h.r[1]))best[k]={r,id:i.id}}
  const ids=Object.values(best).map(x=>x.id),ess=[];
  for(const pat of d.ess||[]){let P;try{P=new RegExp(pat,'i')}catch(e){continue}const hit=ids.filter(x=>P.test(ptTitle(I[x].t))&&!ess.includes(x)).sort((a,b)=>String(I[a].date||'').localeCompare(String(I[b].date||'')));if(hit.length)ess.push(hit[0])}
@@ -2775,11 +2780,12 @@ function shLenPick(){const v=shLen();return `<label class="sh-len"><span id="shl
 function shMin(i){const d=(+i.dur||0)-(+i.s||0)-(+i.e||0);return d>0?d/60:0}
 function shFits(i,len){if(len==='any')return true;const m=shMin(i);if(!m)return false;return len==='u20'?m<20:len==='20-40'?m>=20&&m<40:len==='40-60'?m>=40&&m<60:m>=60}
 function shHeard(id){const p=prog[id];return !!(p&&(p.done||p.pos>0||p.heard>0))}
-function shPool(k){const len=shLen();return Object.values(I).filter(i=>i.audio&&!i.nar&&i.tr!=='devotional'&&(!k||i.who===k)&&i.id!==cur&&!shHeard(i.id)&&shFits(i,len))}
+function shPool(k){const len=shLen();return Object.values(I).filter(i=>i.audio&&!i.nar&&i.tr!=='devotional'&&(k?i.who===k:!libOnly(i))&&i.id!==cur&&!shHeard(i.id)&&shFits(i,len))}
 function shuffle(k,btn){const pool=shPool(k);
  if(!pool.length){const t=btn&&(btn.querySelector('em')||btn),was=t&&t.textContent;if(t){t.textContent=shLen()==='any'?'You’ve heard them all':'Nothing new at this length';setTimeout(()=>{t.textContent=was},2600)}return}
  const i=pool[Math.floor(Math.random()*pool.length)];JM=false;BPM=null;PLAYSTOP=null;DEEP=null;play(i.id,{full:true})}
-function tItems(k){const w=walk(),fa=firstAt();return Object.values(I).filter(i=>i.who===k&&i.tr!=='devotional'&&!i.nar&&i.audio).map(i=>{const st=w[fa[i.id]],bk=st?st.b.name:'Other teaching';return {i,bk,bi:st?D.books.indexOf(st.b):999,r:st?prange(i.pass,bk):null}})}
+function passBook(p){p=(p||'').replace(/^the book of /i,'');let b=null;for(const x of D.books)if(p.startsWith(x.name+' ')||p===x.name)if(!b||x.name.length>b.name.length)b=x;return b}
+function tItems(k){const w=walk(),fa=firstAt();return Object.values(I).filter(i=>i.who===k&&i.tr!=='devotional'&&!i.nar&&i.audio).map(i=>{const pb=libOnly(i)?passBook(i.pass):null,st=pb?{b:pb}:w[fa[i.id]],bk=st?st.b.name:'Other teaching';return {i,bk,bi:st?D.books.indexOf(st.b):999,r:st?prange(i.pass,bk):null}})}
 function tRow(x,k){const i=x.i,id=i.id,done=isDone(id),pl=cur===id&&!audio.paused,left=leftOf(id),ps=i.pass&&!/^the book of/i.test(i.pass)?shortPass(i.pass):(i.pass||'').replace(/^the book of /i,''),who=k?(i.by&&i.by!==NAMES[k]?i.by:''):teacher(i);
  return `<div class="tr2${done?' heard':''}"${i.audio?` data-open="${id}"`:''}><button class="jpb${i.audio?'':' off'}" data-play="${id}" aria-label="${pl?'Pause':'Play'} ${esc(dispTitle(i))}">${icon(pl?'pause':'play',12,0,'currentColor')}</button><div class="jw-t"><b>${esc(dispTitle(i))}</b><span>${[ps,fmtDate(i.date),left?atSpd(left)+' left':i.dur?durTxt(+i.dur):''].filter(Boolean).map(esc).join(' · ')}</span>${(sh=>who||sh?`<span class="t3">${esc([who,sh].filter(Boolean).join(' · '))}</span>`:'')(i.show&&i.show!==NAMES[k]?i.show:'')}</div>${done?'<i class="jw-ok" aria-label="heard">✓</i>':''}</div>`}
 /* Search, from every tab and from the player: a passage ("John 3:16", "rom 8", "ps 23"), words in the Bible
@@ -2832,11 +2838,11 @@ function srPaint(quick){const box=$('#sres');if(!box)return;const q=SR.q.trim(),
  const has=t=>{const x=srNorm(t);return ws.every(w=>x.includes(w))};
  const named=[];(D.bp||[]).forEach(x=>{if(has(x.title+' '+x.by))named.push(srRow('series|'+x.id,icon('star',13,1.8,'currentColor'),x.title,'Series · '+x.by,ws))});
  (D.topics||[]).forEach(x=>{if(has(x.name))named.push(srRow('topic|'+x.id,icon('star',13,1.8,'currentColor'),x.name,'Topic',ws))});
- Object.entries(NAMES).forEach(([k,v])=>{if(has(v)||has(k))named.push(srRow('teacher|'+k,`<b style="font:600 11px -apple-system,system-ui">${v.split(' ').map(w=>w[0]).join('').slice(0,2)}</b>`,v,'Teacher · all teachings',ws))});
+ Object.entries(NAMES).forEach(([k,v])=>{if(LIBO.includes(k))return;if(has(v)||has(k))named.push(srRow('teacher|'+k,`<b style="font:600 11px -apple-system,system-ui">${v.split(' ').map(w=>w[0]).join('').slice(0,2)}</b>`,v,'Teacher · all teachings',ws))});
  if(/secret|church/.test(n)&&has('secret church'))named.push(srRow('sc|1',icon('star',13,1.8,'currentColor'),'Secret Church','David Platt · all nights',ws));
  if(named.length)h+=`<div class="sg">Series, topics, teachers</div>`+named.slice(0,6).join('');
  // sermons
- const hits=[];for(const i of Object.values(I)){if(!i.audio||i.nar||i.blob||i.tr==='devotional')continue;const tt=srNorm(i.t),hay=tt+' '+srNorm((i.pass||'')+' '+teacher(i)+' '+(i.show||'')+' '+(i.by||''));
+ const hits=[];for(const i of Object.values(I)){if(!i.audio||i.nar||i.blob||i.tr==='devotional'||libOnly(i))continue;const tt=srNorm(i.t),hay=tt+' '+srNorm((i.pass||'')+' '+teacher(i)+' '+(i.show||'')+' '+(i.by||''));
   if(!ws.every(w=>hay.includes(w)))continue;let sc=0;if(tt.includes(n))sc+=4;if(tt.startsWith(n))sc+=2;ws.forEach(w=>{if(tt.includes(w))sc+=1});hits.push([sc,i])}
  hits.sort((a,z)=>(z[0]-a[0])||((z[1].date||'')>(a[1].date||'')?1:-1));
  const words=n.replace(/[0-9:]/g,'').trim(),bibFirst=SR.ctx&&!ref&&words.length>=3;if(bibFirst)h+='<div id="sbib"></div>';
@@ -3580,7 +3586,7 @@ function leveler(){if(AC)return AC;try{AC=new (window.AudioContext||window.webki
    const want=Math.max(-10,Math.min(10,TARGET-lvl));g.gain.setTargetAtTime(Math.pow(10,want/20),AC.currentTime,lvlFast>0?.3:2)},100)}catch(e){AC=null}return AC}
 function useAudioFor(i){const fx=levelFor(i)&&leveler(),want=fx?$('#audiofx'):$('#audio');if(fx&&AC.state!=='running')AC.resume().catch(()=>{});
  if(want!==audio){try{audio.pause()}catch(e){}audio=want;audio.playbackRate=speed}if(fx){lvl=null;lvlFast=40}}$('#spd').textContent=spdLabel();
-function where(id){if(I[id]&&I[id].led)return 'from '+dispTitle({t:I[id].led.from});if(I[id]&&I[id].nar)return I[id].nar.book+' '+I[id].nar.c;if(I[id]&&I[id].intro)return I[id].intro.book+(I[id].intro.c?' '+I[id].intro.c:'');for(const b of D.books){if(b.ov.includes(id)||(b.spans||[]).some(x=>x.id===id))return b.name;for(const c of b.ch)if(c.ids.includes(id))return b.name+' '+c.c}return ''}
+function where(id){if(I[id]&&I[id].led)return 'from '+dispTitle({t:I[id].led.from});if(I[id]&&I[id].nar)return I[id].nar.book+' '+I[id].nar.c;if(I[id]&&I[id].intro)return I[id].intro.book+(I[id].intro.c?' '+I[id].intro.c:'');for(const b of D.books){if(b.ov.includes(id)||(b.spans||[]).some(x=>x.id===id))return b.name;for(const c of b.ch)if(c.ids.includes(id))return b.name+' '+c.c}return libOnly(I[id])&&I[id].pass?shortPass(I[id].pass).replace(/:.*$/,''):''}   /* a Library-only sermon has no stop: its passage's chapter */
 /* every list works the same way: the play button plays (or pauses) in the mini player; tapping the row opens the full player */
 function playRow(id,full){if(!I[id]||!I[id].audio)return;JM=false;BPM=null;PLAYSTOP=view==='journey'?jpIdx():view==='walk'?camp:null;
  DEEP=view==='journey'&&coreOn()&&JV.deep&&deepIds(jpIdx()).includes(id)?{i:jpIdx()}:null;if(SKIP[id]){delete SKIP[id];S.set('skip',SKIP)}
@@ -3642,7 +3648,7 @@ function nplRestore(){const n=S.get('npl',null);if(!n||!n.id||!I[n.id]||!I[n.id]
 function nplOnce(){if(nplOnce.done)return;nplOnce.done=true;try{nplRestore()}catch(e){}}
 function roomForPlayer(){if(view!=='bible')document.body.classList.remove('npslim');requestAnimationFrame(()=>{const np=NP(),tb=($('#tabs')||{}).offsetHeight||0;const npOn=np.classList.contains('on')&&view!=='pray'&&view!=='worship';document.body.classList.toggle('npon',npOn&&np.classList.contains('mini'));if(!npOn){document.documentElement.style.setProperty('--npH','0px');document.body.style.paddingBottom=tb+'px';return}const mh=np.classList.contains('mini')?np.offsetHeight+16:0;document.documentElement.style.setProperty('--npH',mh+'px');document.body.style.paddingBottom=(tb+mh)+'px'})}
 /* the full-screen player's cover: the passage on the teacher's colour, with their medallion mark */
-const ART_C={Platt:['#1b2440','#3b5578'],PAM:['#4a1f3a','#8a3b5c'],Davey:['#1f3b33','#3f6b5a'],Skip:['#5a3417','#a8662e'],Fearless:['#2c2f36','#8a6a2a'],Vaughan:['#173a3e','#3f7a78']};
+const ART_C={Platt:['#1b2440','#3b5578'],PAM:['#4a1f3a','#8a3b5c'],Davey:['#1f3b33','#3f6b5a'],Skip:['#5a3417','#a8662e'],Fearless:['#2c2f36','#8a6a2a'],Vaughan:['#173a3e','#3f7a78'],Tommy:['#3a2533','#7a4f66']};
 function npArt(id){const i=I[id],c=ART_C[i.who]||['#1b2440','#a8812a'],d=i.date?new Date(i.date+'T12:00:00'):null;
  $('#np-art').style.background=`linear-gradient(150deg,${c[1]},${c[0]})`;
  $('#np-art').innerHTML=`<svg class="a-m" viewBox="0 0 48 48"><path d="${MEDAL_ICON[{Platt:'apostle',PAM:'prophet',Davey:'writer',Skip:'patriarch'}[i.who]]||''}" fill="none" stroke="#fff" stroke-width="2"/></svg><div class="a-w">${esc(teacher(i))}</div><div class="a-p">${esc(where(id))}</div>${i.show?`<div class="a-s">${esc(i.show)}</div>`:''}`;
