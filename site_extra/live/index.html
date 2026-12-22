@@ -129,7 +129,7 @@ button{font:inherit;color:inherit;cursor:pointer}
   if (lead) setTimeout(moveOld, 1500);
   var myName = ''; try { myName = localStorage.getItem('scwp:name') || ''; } catch (e) {}
   try { sess = new Live.Session({ sid: H.s, key: H.k, role: lead ? 'lead' : 'remote', name: myName,
-    onState: function (s, via) { var was = state; state = s; if (lead) { touch(); if (goPending) setTimeout(goStart, 0); } if (s.moved && s.moved.sid && s.moved.sid !== H.s && !lead) { location.replace(base + 'live/#s=' + s.moved.sid + '&k=' + s.moved.key); location.reload(); return; } if (s.ended && !lead) return ended(); told(was, s, via); paint(); },
+    onState: function (s, via, kept) { var was = state; state = s; if (lead) { touch(); if (goPending) { if (kept || via === 'local') setTimeout(goStart, 0); else goDone(); } } if (s.moved && s.moved.sid && s.moved.sid !== H.s && !lead) { location.replace(base + 'live/#s=' + s.moved.sid + '&k=' + s.moved.key); location.reload(); return; } if (s.ended && !lead) return ended(); told(was, s, via); paint(); },
     onDeck: function (d) { deck = d; paint(true); fileCheck(); },
     onStatus: function (x) {
       var was = st.relays; st = x; pill();
@@ -138,7 +138,10 @@ button{font:inherit;color:inherit;cursor:pointer}
   /* the same worship time carries on across songs: Present again lands here with the new song first (go), and the TV never reconnects */
   var goPending = !!(lead && saved && saved.go), deckSent = null, touched = 0;
   function touch() { var n = Date.now(); if (n - touched < 60000) return; touched = n; try { var w = JSON.parse(localStorage.getItem('sc:wlive') || 'null'); if (w && w.sid === H.s) { w.last = n; localStorage.setItem('sc:wlive', JSON.stringify(w)); } } catch (e) {} }
-  function goStart() { if (!goPending) return; goPending = false; (deckSent || Promise.resolve()).then(function () { sess.set({ song: 0, slide: 0, blank: false }); });
+  /* Present again starts on the new first song: an old slide kept on the relay is replaced, but a tap made just now
+     (the leader's own or a friend's, in the first seconds) is kept */
+  function goStart() { if (!goPending) return; goDone(); (deckSent || Promise.resolve()).then(function () { sess.set({ song: 0, slide: 0, blank: false }); }); }
+  function goDone() { goPending = false;
     try { var w = JSON.parse(localStorage.getItem('sc:wlive') || 'null'); if (w && w.sid === H.s) { delete w.go; localStorage.setItem('sc:wlive', JSON.stringify(w)); } } catch (e) {} }
   /* songs saved before a fix are tidied (words split into syllables joined back) and sent again */
   function tidy(d) { var ch = false; (d.songs || []).forEach(function (sg) { var n0 = (sg.slides || []).length, wd = function (sl) { return sl.l && sl.l.some(function (x) { return x; }); }; if ((sg.slides || []).some(wd)) sg.slides = sg.slides.filter(wd); if (sg.slides.length !== n0) ch = true; (sg.slides || []).forEach(function (sl) { sl.l = (sl.l || []).map(function (x) { if (!x) return x; var y = Worship.desyl({ text: x, chords: [] }).text; if (y !== x) ch = true; return y; }); }); }); return ch; }

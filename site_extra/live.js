@@ -148,14 +148,14 @@
     if (!bytes.length) { if (kind === 'd' && this.cb.onDeckCleared) this.cb.onDeckCleared(); return; }
     open(this.key, bytes).then(function (m) {
       if (!m) return;
-      if (kind === 's') self.gotState(m, n); else if (kind === 'd') self.gotDeck(m, n); else self.gotPeer(m);
+      if (kind === 's') self.gotState(m, n, retained); else if (kind === 'd') self.gotDeck(m, n); else self.gotPeer(m);
     });
   };
-  Session.prototype.gotState = function (s, via) {
+  Session.prototype.gotState = function (s, via, kept) {   /* kept: a copy the relay had stored, not a change made just now */
     if (!s || !newer(s, this.state)) return;
     this.state = s; this.lastFrom = via;
     if (s.ended) this.ended = true;
-    if (this.cb.onState) this.cb.onState(s, via);
+    if (this.cb.onState) this.cb.onState(s, via, !!kept);
   };
   /* a big songbook travels in pieces: a short note on /d says how many, the pieces sit on /d/0, /d/1, … */
   Session.prototype.gotPart = function (m) {
@@ -176,6 +176,10 @@
     if (!p || p.id === this.id) return;
     p.seen = Date.now(); this.peers[p.id] = p; if (p.bye) delete this.peers[p.id]; this.status();
     /* someone has a newer slide than this device (an update got lost on every relay): ask the relays for it again */
+    /* someone has an older slide (a relay kept an old copy, Dec 2026): the leader sends the current one again, which also
+       replaces the old copy on that relay for the next phone that joins */
+    var rs = this.resentTo = this.resentTo || {};   /* at most once every 3 s for each device that is behind */
+    if (this.role === 'lead' && this.state && (p.sv || 0) < this.state.v && Date.now() - (rs[p.id] || 0) > 3000) { rs[p.id] = Date.now(); this.send('s', this.state, true); }
     if ((p.sv || 0) > ((this.state && this.state.v) || 0) && Date.now() - (this.resub || 0) > 3000) { var me = this; this.resub = Date.now(); this.relays.forEach(function (r) { if (r.up) r.sendSub(me.base + '/s'); }); }
     /* someone is still missing the songs (a piece got lost on the relays): the leader sends them again */
     if (p.want && this.role === 'lead' && this.deck && Date.now() - (this.resent || 0) > 4000) { this.resent = Date.now(); this.send('d', this.deck, true); }
@@ -218,7 +222,9 @@
     if (this.ended) return null;
     var cur = this.state || { v: 0, song: 0, slide: 0, blank: false }, s = {};
     for (var k in cur) s[k] = cur[k]; for (k in patch) s[k] = patch[k];
-    s.v = (cur.v || 0) + 1; s.by = this.id; s.who = this.name || (this.role === 'lead' ? 'Leader' : ''); s.at = Date.now();
+    /* the version is at least the time now: a tap made after the current slide wins even on a device that only saw an
+       older copy (with "last seen + 1" such a tap lost and was dropped everywhere); devices on the previous version agree */
+    s.v = Math.max((cur.v || 0) + 1, Date.now()); s.by = this.id; s.who = this.name || (this.role === 'lead' ? 'Leader' : ''); s.at = Date.now();
     this.state = s; if (this.cb.onState) this.cb.onState(s, 'me');
     var self = this; this.pending = true;
     this.send('s', s, true).then(function (n) { if (n) self.pending = false; });
