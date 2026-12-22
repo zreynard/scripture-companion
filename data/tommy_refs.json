@@ -1,4 +1,20 @@
 {
-  "89fa2aee531e14a9515bf3b5fbccb84f": {"keep": true, "pass": "2 John 1", "note": "2 John - Walking Steadily in Truth and Love (9 Jul 2023): the whole letter; the title names the book alone"},
-  "1639636c52fa4b04b81c64723c2b8fe3": {"keep": true, "pass": "Obadiah 1", "note": "The Tyranny of Pride (14 Jul 2024): the description names Obadiah, Old Testament, so left out"}
+ "89fa2aee531e14a9515bf3b5fbccb84f": {
+  "keep": true,
+  "pass": "2 John 1",
+  "note": "2 John - Walking Steadily in Truth and Love (9 Jul 2023): the whole letter; the title names the book alone"
+ },
+ "1639636c52fa4b04b81c64723c2b8fe3": {
+  "keep": true,
+  "pass": "Obadiah 1",
+  "note": "The Tyranny of Pride (14 Jul 2024): the description names Obadiah, Old Testament, so left out"
+ },
+ "Buzzsprout-17652230": {
+  "keep": true,
+  "note": "God of the Living: Luke 20:27-47: the podcast names no preacher; The Village Chapel's sermon library (thevillagechapel.com/sermons, speaker Tommy Bailey) lists it as his"
+ },
+ "Buzzsprout-17266679": {
+  "keep": true,
+  "note": "The Fellowship of the Forgiven - Luke 15: the podcast names no preacher; The Village Chapel's sermon library (thevillagechapel.com/sermons, speaker Tommy Bailey) lists it as his"
+ }
 }

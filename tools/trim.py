@@ -58,6 +58,9 @@ RULES = {
     # Kennon Vaughan (Harvest Church, Memphis): recordings start at the pulpit. Cut the station tag, his greeting and announcements
     # before the sermon; end at his closing prayer (before communion and the station outro). Patterns kept only where they helped
     # on 268 sermons checked by hand (starts are messy: hand-checked points for those are in data/intro_skip/zz_hand*.json).
+    # Tommy Bailey (The Village Chapel, Nashville; Library only): music before the first word is cut; the podcast's own
+    # closing ("Support the show", the church's links) after the sermon
+    "village_chapel": {"start": [], "end": COMMON_OUT + [r"support the show", r"the village chapel\.? ?(com|dot com)"]},
     "harvest_memphis": {"start_by": 45,
         "start": [r"the following audio is from harvest church[^.?!]*[.?!]", r"\b(thank you|thanks),? (tony|wes|rodney|worship team|guys|band)\b[^.?!]*[.?!]", r"\b(worship team,? )?(you (guys|all) )?(can |go ahead and )?(have|take) a seat[.!]", r"\bwelcome to harvest( church)?[^.?!]*[.?!]", r"\bmy name('?s| is) ken\w*[^.?!]*[.?!]", r"\bprivilege(d)? (of|to) (being|serving|pastor|preach|teach)[^.?!]*[.?!]", r"\b(so )?(good|great|glad|a treat|a joy|joy|sweet|excited|delighted|an honou?r) to (have|be|see)\b[^.?!]*[.?!]", r"\bgood morning\b[^.?!]*[.?!]", r"\b(see|seeing) (your|all your) faces\b[^.?!]*[.?!]", r"(?#by=240)\bemail\b[^.?!]*[.?!]", r"(?#by=240)\b(signed up|sign up|register|registration|slots? left|last sunday with us)\b[^.?!]*[.?!]"],
         "end": [r"the tables? (are|is) (now |not )?open", r"thank you for listening to the audio from harvest", r"feel free to make copies", r"let'?s (stand|sing)\b", r"\bministry team\b"]},
