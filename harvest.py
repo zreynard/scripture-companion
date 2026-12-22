@@ -160,8 +160,9 @@ def harvest_harvest_memphis() -> list[dict]:
 
 # ---------- Tommy Bailey (The Village Chapel, Nashville): the church's Sunday Sermons podcast. Several preachers; his are
 # kept: the ones whose author or "Teacher:" line names him, and the 2024-26 ones that name nobody there but say "Join
-# Pastor Tommy". Only sermons whose main passage (the first one the listing names) is in the New Testament. In the
-# Library only (config.LIBRARY_ONLY): never on the road. Decisions by hand: data/tommy_refs.json. ----------
+# Pastor Tommy", and the unnamed ones his voice identifies (tools/voice_id.py village -> data/tommy_voice.json). Only
+# sermons whose main passage (the first one the listing names) is in the New Testament. In the Library only
+# (config.LIBRARY_ONLY): never on the road. Decisions by hand: data/tommy_refs.json. ----------
 TOMMY_SERIES_BITS = re.compile(r"^(?:The Gospel According to \w+|The Minor Prophets|The Dawn of Redeeming Grace|The Joy of Every Longing Heart|"
                                r"The Word of God for All of Life|Come, Thou Long Expected Jesus|The Village Chapel|Sermon|Week \d+|Part \d+)$", re.I)
 
@@ -189,6 +190,8 @@ def harvest_village_chapel() -> list[dict]:
     nt = {b[0] for b in BOOKS if b[3] == "NT"}
     p = os.path.join(DATA, "tommy_refs.json")
     hand = json.load(open(p, encoding="utf-8")) if os.path.exists(p) else {}   # {guid: {"keep": bool, "pass": "...", "title": "..."}}
+    p = os.path.join(DATA, "tommy_voice.json")   # {enclosure url: {"verdict": "Tommy" | "unsure" | another preacher}}
+    voice = {u for u, v in ((json.load(open(p, encoding="utf-8")).get("items") or {}) if os.path.exists(p) else {}).items() if v.get("verdict") == "Tommy"}
     secs = lambda d: int(d) if (d or "").isdigit() else sum(int(v) * 60 ** i for i, v in enumerate(reversed([x for x in (d or "").split(":") if x.isdigit()])))
     out, seen, why = [], set(), {}
     for it in parse_rss(r.text):
@@ -200,7 +203,8 @@ def harvest_village_chapel() -> list[dict]:
         named = ("tommy bailey" in a.lower() or teacher == "Tommy Bailey"
                  or (not teacher and re.fullmatch(r"(?:The Village Chapel.*)?", a) and re.search(r"\bPastor Tommy\b", desc)
                      and not re.search(r"\bPastor (?:Jim|Matt|Tom|Ryan|Scotty)\b|Kim Thomas", desc)))
-        if h.get("keep") is False or not (named or h.get("keep")):
+        heard = not teacher and re.fullmatch(r"(?:The Village Chapel.*)?", a) and not re.search(r"\bPastor [A-Z]", desc) and enc in voice
+        if h.get("keep") is False or not (named or heard or h.get("keep")):
             why["other preacher"] = why.get("other preacher", 0) + 1; continue
         dur = secs(it["duration"])
         if dur and dur < 1200: why["short"] = why.get("short", 0) + 1; continue
@@ -225,7 +229,7 @@ def harvest_village_chapel() -> list[dict]:
             e["refs"] = {b: {"chapters": sorted(d["chapters"]), "verse_level": d["verse_level"], "whole_book": d["whole_book"], "raw": d["raw"]} for b, d in m.items()}
             e["refs_text"], e["ref_how"] = passage, "stated"
         e["description"] = desc[:4000]
-        e["speaker"], e["speaker_evidence"] = "Tommy", ("hand-checked" if h.get("keep") else "feed-names-him")
+        e["speaker"], e["speaker_evidence"] = "Tommy", ("feed-names-him" if named else "hand-checked" if h.get("keep") else "voice-print")
         e["track"] = "sermon"
         e["audio_override"] = enc
         out.append(e)

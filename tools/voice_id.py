@@ -92,6 +92,18 @@ def clip(url, dur):
     return pcm
 
 
+def probe():
+    """What the audio host answers for a few files (status, headers, bytes) when every download fails."""
+    for it in feed()[:3]:
+        print(it["t"][:60], it["url"], flush=True)
+        try:
+            h = requests.head(it["url"], headers=H, timeout=60, allow_redirects=True)
+            print("  HEAD", h.status_code, h.url[:120], {k: v for k, v in h.headers.items() if k.lower() in ("content-length", "content-type", "accept-ranges", "server")}, [x.status_code for x in h.history])
+            g = requests.get(it["url"], headers={**H, "Range": "bytes=1000000-1400000"}, timeout=120, allow_redirects=True)
+            print("  GET ", g.status_code, g.url[:120], len(g.content), {k: v for k, v in g.headers.items() if k.lower() in ("content-length", "content-range", "content-type", "server")}, g.content[:120] if g.status_code >= 400 else b"")
+        except Exception as e: print("  error", type(e).__name__, e)
+
+
 def embed(k, n):
     import numpy as np, torch
     from speechbrain.inference.speaker import EncoderClassifier
@@ -152,7 +164,8 @@ CH = "harvest"
 WHO = "Kennon Vaughan"
 
 if __name__ == "__main__":
-    CH = (sys.argv[4] if sys.argv[1] == "embed" and len(sys.argv) > 4 else sys.argv[2] if sys.argv[1] == "report" and len(sys.argv) > 2 else "harvest")
+    CH = (sys.argv[4] if sys.argv[1] == "embed" and len(sys.argv) > 4 else sys.argv[2] if sys.argv[1] in ("report", "probe") and len(sys.argv) > 2 else "harvest")
     WHO = {"harvest": "Kennon Vaughan", "village": "Tommy Bailey"}[CH]
     if sys.argv[1] == "embed": embed(int(sys.argv[2]), int(sys.argv[3]))
+    elif sys.argv[1] == "probe": probe()
     else: report()

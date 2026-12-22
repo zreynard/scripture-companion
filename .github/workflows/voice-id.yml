@@ -8,10 +8,20 @@ on:
       church:
         description: "harvest or village"
         default: harvest
+      probe:
+        description: "yes: only show what the audio host answers for three files"
+        default: "no"
 permissions:
   contents: write
 jobs:
+  probe:
+    if: ${{ inputs.probe == 'yes' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q requests && python tools/voice_id.py probe ${{ inputs.church || 'harvest' }}
   embed:
+    if: ${{ inputs.probe != 'yes' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -34,7 +44,7 @@ jobs:
           path: voice/
   report:
     needs: embed
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && inputs.probe != 'yes' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
