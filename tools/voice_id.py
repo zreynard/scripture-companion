@@ -3,8 +3,10 @@ own sermons (named in the feed) give his voice; the other named preachers give t
 three minutes from the middle of the sermon and turned into a voice print (ECAPA, speechbrain); an unnamed sermon is
 his only when it is clearly closer to him than to anyone else, by a margin set so that no named sermon is misjudged.
 
-    python tools/voice_id.py embed K N   -> voice/<K>.json      (voice prints for every K-th of N recordings)
-    python tools/voice_id.py report      -> data/vaughan_voice.json and voice/report.txt
+    python tools/voice_id.py embed K N [church]   -> voice/<K>.json      (voice prints for every K-th of N recordings)
+    python tools/voice_id.py report [church]      -> data/vaughan_voice.json (or data/tommy_voice.json) and voice/report.txt
+church: "harvest" (Kennon Vaughan, the default) or "village" (Tommy Bailey, The Village Chapel, Nashville: the 2024-26
+sermons there name nobody; the named ones give his voice and Jim Thomas's, Matt Pierson's, ...).
 Runs on GitHub's servers (ffmpeg, torch, speechbrain). Polite: one request at a time, a small range of each file."""
 import glob, html, json, os, re, subprocess, sys, time
 import xml.etree.ElementTree as ET
@@ -29,7 +31,31 @@ def secs(d):
     return sum(v * 60 ** i for i, v in enumerate(reversed(p)))
 
 
+# The Village Chapel's preachers by the first name the descriptions use ("Join Pastor Jim as ...")
+VC_FIRST = {"Jim": "Jim Thomas", "Tommy": "Tommy Bailey", "Matt": "Matt Pierson", "Tom": "Tom Yarbrough", "Ryan": "Ryan Motta", "Scotty": "Scotty Smith"}
+
+def village_who(a, d):
+    """Who preached a Village Chapel sermon, as its listing says: the author, the "Teacher:" line, or the pastor the
+    description names ("Pastor Jim Thomas", "Join Pastor Tommy as ...") when it names exactly one. "" when none."""
+    a = re.sub(r"^(?:Pastor|Dr\.?|Curate|Rev\.?)\s+", "", a.strip())
+    if a and not a.startswith("The Village Chapel"): return a
+    m = re.search(r"Teacher:\s*(?:Pastor\s+)?([A-Z][\w.]*(?: [A-Z][\w.]*)?)", d)
+    if m: return re.sub(r"\s+Date$", "", m.group(1)).strip()
+    names = {VC_FIRST[x] for x in re.findall(r"\bPastor ([A-Z][a-z]+)\b", d) if x in VC_FIRST}
+    names |= {x for x in VC_FIRST.values() if x in d}
+    return names.pop() if len(names) == 1 else ""
+
 def feed():
+    if CH == "village":
+        r = requests.get(config.VILLAGE_CHAPEL_FEED, headers=H, timeout=90); r.raise_for_status(); out = []
+        for it in ET.fromstring(r.content).find("channel").findall("item"):
+            enc = it.find("enclosure"); url = html.unescape(enc.get("url")) if enc is not None else ""
+            if not url: continue
+            d = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", it.findtext("description") or "")))
+            out.append({"url": url, "t": (it.findtext("title") or "").strip(), "date": (it.findtext("pubDate") or "")[5:16],
+                        "dur": secs(it.findtext(IT + "duration")), "who": village_who(it.findtext(IT + "author") or "", d)})
+        n = {}   # polite: every unnamed sermon and every one of his, and at most 40 (the newest) of each other preacher
+        return [r for r in out if not r["who"] or r["who"] == "Tommy Bailey" or (n.__setitem__(r["who"], n.get(r["who"], 0) + 1) or n[r["who"]] <= 40)]
     r = requests.get(config.HARVEST_MEMPHIS_FEED, headers=H, timeout=90); r.raise_for_status()
     out = []
     for it in ET.fromstring(r.content).find("channel").findall("item"):
@@ -89,10 +115,11 @@ def report():
     import numpy as np
     R = [r for f in glob.glob(os.path.join(OUT, "*.json")) for r in json.load(open(f))]
     E = {r["url"]: np.array(r["emb"]) for r in R}
-    K = [r for r in R if r["who"] == "Kennon Vaughan"]
+    K = [r for r in R if r["who"] == WHO]
     others = {}
     for r in R:
-        if r["who"] and r["who"] != "Kennon Vaughan": others.setdefault(r["who"], []).append(r)
+        if r["who"] and r["who"] != WHO: others.setdefault(r["who"], []).append(r)
+    others = {w: rows for w, rows in others.items() if len(rows) >= 2 or CH == "harvest"}   # a guest heard once is no yardstick
     def cent(rows, skip=None):
         v = [E[r["url"]] for r in rows if r["url"] != skip]
         if not v: return None
@@ -103,24 +130,29 @@ def report():
         return s_k, s_o
     # calibrate on the named sermons: the margin over the nearest other preacher that never misjudges one
     lab = [(r, *scores(r["url"])) for r in R if r["who"]]
-    neg = sorted((sk - so[0], r["t"], r["who"]) for r, sk, so in lab if r["who"] != "Kennon Vaughan")
-    pos = sorted((sk - so[0], r["t"]) for r, sk, so in lab if r["who"] == "Kennon Vaughan")
+    neg = sorted((sk - so[0], r["t"], r["who"]) for r, sk, so in lab if r["who"] != WHO and r["who"] in others)
+    pos = sorted((sk - so[0], r["t"]) for r, sk, so in lab if r["who"] == WHO)
     margin = max(0.05, (neg[-1][0] if neg else 0) + 0.03)
-    lines = [f"named: Kennon {len(K)}, others {sum(len(v) for v in others.values())} ({len(others)} preachers); unnamed {sum(1 for r in R if not r['who'])}",
-             f"others' best margin toward Kennon: {neg[-3:] if neg else None}", f"Kennon's weakest margins: {pos[:3]}",
-             f"rule: Kennon when his similarity beats the nearest other preacher by more than {margin:.3f}",
-             f"named Kennon sermons the rule would miss: {sum(1 for m, _ in pos if m <= margin)} of {len(pos)}", ""]
+    lines = [f"named: {WHO} {len(K)}, others {sum(len(v) for v in others.values())} ({len(others)} preachers); unnamed {sum(1 for r in R if not r['who'])}",
+             f"others' best margin toward {WHO}: {neg[-3:] if neg else None}", f"{WHO}'s weakest margins: {pos[:3]}",
+             f"rule: {WHO} when his similarity beats the nearest other preacher by more than {margin:.3f}",
+             f"named {WHO} sermons the rule would miss: {sum(1 for m, _ in pos if m <= margin)} of {len(pos)}", ""]
     out = {}
     for r in sorted((r for r in R if not r["who"]), key=lambda r: r["date"][-4:] + r["date"]):
         sk, (so, w) = scores(r["url"]); m = sk - so
-        verdict = "Kennon" if m > margin else ("unsure" if m > margin - 0.08 else w)
-        out[r["url"]] = {"t": r["t"], "date": r["date"], "dur": r["dur"], "kennon": round(sk, 3), "other": round(so, 3), "nearest": w, "verdict": verdict}
-        lines.append(f"{verdict:16s} {m:+.3f}  K {sk:.3f}  {w[:16]:16s} {so:.3f}  {r['date']}  {r['t'][:70]}")
+        verdict = WHO.split()[0] if m > margin else ("unsure" if m > margin - 0.08 else w)
+        out[r["url"]] = {"t": r["t"], "date": r["date"], "dur": r["dur"], WHO.split()[0].lower(): round(sk, 3), "other": round(so, 3), "nearest": w, "verdict": verdict}
+        lines.append(f"{verdict:16s} {m:+.3f}  T {sk:.3f}  {w[:16]:16s} {so:.3f}  {r['date']}  {r['t'][:70]}")
     os.makedirs(os.path.join(HERE, "data"), exist_ok=True)
-    json.dump({"margin": margin, "items": out}, open(os.path.join(HERE, "data", "vaughan_voice.json"), "w"), indent=1)
+    json.dump({"margin": margin, "items": out}, open(os.path.join(HERE, "data", "tommy_voice.json" if CH == "village" else "vaughan_voice.json"), "w"), indent=1)
     open(os.path.join(OUT, "report.txt"), "w").write("\n".join(lines)); print("\n".join(lines))
 
 
+CH = "harvest"
+WHO = "Kennon Vaughan"
+
 if __name__ == "__main__":
+    CH = (sys.argv[4] if sys.argv[1] == "embed" and len(sys.argv) > 4 else sys.argv[2] if sys.argv[1] == "report" and len(sys.argv) > 2 else "harvest")
+    WHO = {"harvest": "Kennon Vaughan", "village": "Tommy Bailey"}[CH]
     if sys.argv[1] == "embed": embed(int(sys.argv[2]), int(sys.argv[3]))
     else: report()

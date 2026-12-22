@@ -1,7 +1,13 @@
-# Who preached each unnamed Harvest Church sermon (tools/voice_id.py): voice prints from three minutes of each, compared
-# with Kennon Vaughan's named sermons and the other named preachers. Results go to the vaughan-voice branch.
-name: Voice ID (Harvest)
-on: workflow_dispatch
+# Who preached each unnamed sermon (tools/voice_id.py): voice prints from three minutes of each, compared with the
+# teacher's named sermons and the other named preachers. church: harvest (Kennon Vaughan) or village (Tommy Bailey).
+# The village report is also pushed to the tommy-voice-report branch.
+name: Voice ID
+on:
+  workflow_dispatch:
+    inputs:
+      church:
+        description: "harvest or village"
+        default: harvest
 permissions:
   contents: write
 jobs:
@@ -21,7 +27,7 @@ jobs:
       - run: |
           pip install -q torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
           pip install -q "speechbrain==1.0.3" numpy requests "huggingface_hub==0.25.2"
-      - run: python tools/voice_id.py embed ${{ matrix.k }} 12
+      - run: python tools/voice_id.py embed ${{ matrix.k }} 12 ${{ inputs.church || 'harvest' }}
       - uses: actions/upload-artifact@v4
         with:
           name: voice-${{ matrix.k }}
@@ -41,10 +47,17 @@ jobs:
           pattern: voice-*
           path: voice
           merge-multiple: true
-      - run: python tools/voice_id.py report
+      - run: python tools/voice_id.py report ${{ inputs.church || 'harvest' }}
       - uses: actions/upload-artifact@v4
         with:
           name: voice-report
           path: |
-            data/vaughan_voice.json
+            data/*_voice.json
             voice/report.txt
+      - name: Push the village report to a branch
+        if: ${{ inputs.church == 'village' }}
+        run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B tommy-voice-report
+          git add -f data/tommy_voice.json voice/report.txt
+          git commit -m "Voice ID report: The Village Chapel" && git push -f origin tommy-voice-report
