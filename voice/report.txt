@@ -1,0 +1,5 @@
+named: Tommy Bailey 0, others 0 (0 preachers); unnamed 0
+others' best margin toward Tommy Bailey: None
+Tommy Bailey's weakest margins: []
+rule: Tommy Bailey when his similarity beats the nearest other preacher by more than 0.050
+named Tommy Bailey sermons the rule would miss: 0 of 0
