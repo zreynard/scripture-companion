@@ -844,7 +844,7 @@ const LONG = 'Verse 1\n' + verse(14, 'L') + '\n\nChorus\n' + verse(6, 'C') + '\n
         r.booksWant = Object.values(I).filter(i => i.tr !== 'devotional' && !i.nar && i.audio && walk()[fa[i.id]]).length;
         LT = 'teachers'; render(); await w2(200); const row = document.querySelector('[data-tch="Tommy"]'); r.row = row && row.innerText.replace(/\s+/g, ' ');
         row.click(); await w2(500); const sh = document.querySelector('#bps'); r.title = (sh.querySelector('h2,h1,.bps-t') || {}).textContent || '';
-        r.groups = [...sh.querySelectorAll('details.tch-b summary')].map(s => s.textContent.replace(/\d+\s*$/, '').trim());
+        r.groups = [...sh.querySelectorAll('details.tch-b summary .ch-l')].map(s => s.textContent.trim());
         sh.querySelectorAll('details.tch-b').forEach(d => d.open = true); await w2(200); r.rows = sh.querySelectorAll('#tlist [data-play]').length; r.other = /Other teaching/.test(sh.innerText);
         r.over = document.documentElement.scrollWidth - innerWidth; return r; });
       if (name === 'iPhone 14') {
@@ -869,6 +869,37 @@ const LONG = 'Verse 1\n' + verse(14, 'L') + '\n\nChorus\n' + verse(6, 'C') + '\n
       && o.row === 'TB Tommy Bailey ' + o.n + ' teachings ›' && /Tommy Bailey/.test(o.title) && o.rows === o.n && !o.other && o.groups.length >= 5 && o.groups.every(g => /^[123]? ?[A-Z][a-z]+$/.test(g)) && o.over <= 1 && !o.errs.length
       && (name !== 'iPhone 14' || (o.played.cur && o.played.who >= 5 && o.played.j === 0 && /^TOMMY BAILEY [A-Z][a-z]+ \d+$/i.test(o.art) && /^Tommy Bailey · [A-Z][a-z]+ \d+$/.test(o.np) && o.skip === true
         && o.share && o.page && o.fav && o.recent && /^LIBRARY .* Tommy · /i.test(o.recent) && o.stats && o.srch1 === false && o.srch2 === false)));
+    return ok || out; });
+  await T('U104 teacher completion: the Teachers row says how much of a teacher you have heard (plain when nothing), the sheet header gives teachings, hours at your speed and share heard with a bar, and each book group gives its count, hours and share (a fully heard book says ✓ heard); all by listening time, and it updates when a sermon starts', async () => {
+    const out = {};
+    for (const [name, dev] of [['iPhone 14', devices['iPhone 14']], ['iPad', devices['iPad Pro 11']]]) {
+      const cc = await b.newContext({ ...dev }); const X = await cc.newPage(); const e2 = []; X.on('pageerror', e => e2.push(e.message)); await X.goto(SITE); await wait(1500); if (name === 'iPhone 14') await seedMusicAndTones(X);
+      const o = await X.evaluate(async () => { const w2 = ms => new Promise(r => setTimeout(r, ms)), r = {}, pct = p => pctTxt(p);
+        const T = Object.values(I).filter(i => i.who === 'Tommy' && i.tr !== 'devotional' && !i.nar && i.audio), luke = T.filter(i => /^Luke /.test(i.pass)), mt = T.filter(i => /^Matthew /.test(i.pass));
+        Object.keys(prog).forEach(k => delete prog[k]); S.set('prog', prog); speed = 0.9;
+        $('#tabs [data-tab2=library]').click(); await w2(200); LT = 'teachers'; render(); await w2(200);
+        r.plain = document.querySelector('[data-tch="Tommy"] em').textContent;
+        // made-up progress: one Luke sermon finished, one half heard, then all of Matthew finished
+        prog[luke[0].id] = { pos: 0, dur: luke[0].dur, done: true, heard: luke[0].dur, at: Date.now() }; prog[luke[1].id] = { pos: 600, dur: luke[1].dur, heard: Math.round(tLen(luke[1]) / 2), at: Date.now() };
+        mt.forEach(i => { prog[i.id] = { pos: 0, dur: i.dur, done: true, heard: i.dur, at: Date.now() }; }); S.set('prog', prog);
+        const all = share(T), sl = share(luke), sm = share(mt); r.want = { all: pct(all.p), luke: pct(sl.p), mt: pct(sm.p), hrs: hrsAt(all.all), lukeHrs: hrsAt(sl.all), n: T.length, nl: luke.length, p: all.p };
+        render(); await w2(200); r.row = document.querySelector('[data-tch="Tommy"] em').textContent; r.platt = document.querySelector('[data-tch="Platt"] em').textContent;
+        document.querySelector('[data-tch="Tommy"]').click(); await w2(500);
+        const hd = document.querySelector('#tchtot'); r.head = hd.textContent.replace(/\s+/g, ' ').trim(); r.bar = parseFloat(hd.querySelector('.hb i').style.width);
+        const g = k => { const d = document.querySelector(`#tlist details[data-tbk="${k}"]`); return d && { l: d.querySelector('.ch-l').textContent.trim(), n: d.querySelector('.ch-n').textContent.replace(/\s+/g, ' ').trim(), bar: parseFloat(d.querySelector('.ch-l .hb i').style.width), ok: !!d.querySelector('.ch-ok') }; };
+        r.luke = g('Luke'); r.mt = g('Matthew'); r.acts = g('Acts');
+        r.fit = [...document.querySelectorAll('#tlist .tch-b summary')].every(s => s.scrollWidth <= s.clientWidth + 1); r.over = document.documentElement.scrollWidth - innerWidth;
+        // starting a sermon from the sheet refreshes the header
+        const before = r.head; prog[luke[2].id] = { pos: 0, dur: luke[2].dur, done: true, heard: luke[2].dur, at: Date.now() }; S.set('prog', prog);
+        document.querySelectorAll('#tlist details.tch-b').forEach(d => d.open = true); await w2(100); document.querySelector(`#tlist [data-play="${luke[3].id}"]`).click(); await w2(700);
+        r.after = document.querySelector('#tchtot').textContent.replace(/\s+/g, ' ').trim(); r.afterWant = pct(share(T).p); r.changed = r.after !== before;
+        try { audio.pause(); } catch (e) {} return r; });
+      o.errs = e2.filter(m => !CUTOFF(m)); out[name] = o; await cc.close(); }
+    const ok = Object.values(out).every(o => o.plain === o.want.n + ' teachings' && o.row === o.want.n + ' teachings · ' + o.want.all + ' heard' && !/heard/.test(o.platt)
+      && o.head === `${o.want.n} teachings · ${o.want.hrs} at 0.9× · ${o.want.all} heard` && Math.abs(o.bar - o.want.p * 100) < 0.5
+      && o.luke && o.luke.l === 'Luke' && o.luke.n === `${o.want.nl} · ${o.want.lukeHrs} · ${o.want.luke}` && o.luke.bar > 0 && !o.luke.ok
+      && o.mt && o.mt.ok && /✓ heard$/.test(o.mt.n) && o.mt.bar === 100 && o.acts && /· 0%$/.test(o.acts.n) && o.acts.bar === 0
+      && o.fit && o.over <= 1 && o.changed && o.after.endsWith(o.afterWant + ' heard') && !o.errs.length);
     return ok || out; });
   await T('U45 no page errors anywhere', async () => { const e = errs.filter(m => !CUTOFF(m)); return e.length === 0 || e.slice(0, 6); });
   const f = R.filter(r => !r[1].startsWith('PASS')).length; console.log(`\n${R.length - f}/${R.length} passed`); await b.close(); process.exit(f ? 1 : 0);
